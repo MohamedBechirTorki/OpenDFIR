@@ -1,0 +1,82 @@
+title: Encoded PowerShell Stager Execution
+id: sigma-ps-encoded-001
+status: stable
+description: Detects suspicious PowerShell execution with encoded commands or hidden window flags
+author: Mohamed Lefi (OpenDFIR)
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    command_line|contains:
+      - '-Enc'
+      - '-EncodedCommand'
+      - 'FromBase64String'
+      - '-W Hidden'
+      - 'DownloadString'
+  condition: selection
+level: critical
+tags:
+  - attack.execution
+  - attack.t1059.001
+---
+title: Volume Shadow Copy Deletion via Vssadmin or Wbadmin
+id: sigma-vss-delete-002
+status: stable
+description: Detects inhibition of system recovery by deleting Volume Shadow Copies prior to ransomware encryption
+author: Mohamed Lefi (OpenDFIR)
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    command_line|contains:
+      - 'vssadmin'
+      - 'delete shadows'
+      - 'wbadmin'
+      - 'bcdedit /set'
+  condition: selection
+level: critical
+tags:
+  - attack.impact
+  - attack.t1490
+---
+title: Malicious Persistence via Registry Run Key or Scheduled Task
+id: sigma-persist-run-003
+status: stable
+description: Detects persistence creation in Windows Registry CurrentVersion\Run or Scheduled Tasks
+author: Mohamed Lefi (OpenDFIR)
+logsource:
+  category: registry_or_task
+  product: windows
+detection:
+  selection:
+    summary|contains:
+      - 'CurrentVersion\Run'
+      - 'NightfallUpdater'
+      - 'TelemetrySyncTask'
+      - 'AppData\Roaming'
+  condition: selection
+level: high
+tags:
+  - attack.persistence
+  - attack.t1547.001
+---
+title: NTFS MFT Timestomping & Alternate Data Stream Evasion
+id: sigma-ntfs-timestomp-004
+status: stable
+description: Detects anti-forensic timestamp manipulation ($SI < $FN) or hidden NTFS Alternate Data Streams
+author: Mohamed Lefi (OpenDFIR)
+logsource:
+  category: filesystem
+  product: windows
+detection:
+  selection:
+    summary|contains:
+      - 'Timestomping Detected'
+      - 'Alternate Data Stream'
+  condition: selection
+level: critical
+tags:
+  - attack.defense_evasion
+  - attack.t1070.006

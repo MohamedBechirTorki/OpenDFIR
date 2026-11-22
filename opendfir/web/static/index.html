@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenDFIR — Digital Forensics &amp; Incident Response Platform</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar">
+      <div class="brand-header">
+        <div class="brand-logo">DF</div>
+        <div>
+          <div class="brand-title">OpenDFIR</div>
+          <div class="brand-subtitle">Forensic SOC Platform v1.0</div>
+        </div>
+      </div>
+
+      <div class="case-switcher-box">
+        <div class="case-switcher-label">
+          <span>Active Investigation</span>
+          <button class="btn btn-sm" onclick="openNewCaseModal()" title="Create New Forensic Case">+ New</button>
+        </div>
+        <select id="caseSelector" class="select" onchange="onCaseChange(this.value)"></select>
+      </div>
+
+      <nav class="nav-menu" id="sidebarNav">
+        <button class="nav-item active" data-tab="dashboard" onclick="switchTab('dashboard')">
+          <span>1. Command Center</span>
+          <span class="nav-count" id="navBadgeStatus">SOC</span>
+        </button>
+        <button class="nav-item" data-tab="evidence" onclick="switchTab('evidence')">
+          <span>2. Evidence Vault &amp; Custody</span>
+          <span class="nav-count" id="navCountEvidence">0</span>
+        </button>
+        <button class="nav-item" data-tab="artifacts" onclick="switchTab('artifacts')">
+          <span>3. Forensic Artifacts</span>
+          <span class="nav-count" id="navCountArtifacts">0</span>
+        </button>
+        <button class="nav-item" data-tab="memory" onclick="switchTab('memory')">
+          <span>4. Memory Forensics</span>
+          <span class="nav-count" id="navCountMemory">0</span>
+        </button>
+        <button class="nav-item" data-tab="timeline" onclick="switchTab('timeline')">
+          <span>5. Timeline Reconstruction</span>
+          <span class="nav-count" id="navCountTimeline">0</span>
+        </button>
+        <button class="nav-item" data-tab="threatintel" onclick="switchTab('threatintel')">
+          <span>6. Threat Intel (YARA/Sigma)</span>
+          <span class="nav-count" id="navCountDetections">0</span>
+        </button>
+        <button class="nav-item" data-tab="ai_mcp" onclick="switchTab('ai_mcp')">
+          <span>7. AI Assistant &amp; MCP Lab</span>
+          <span class="nav-count">14 Tools</span>
+        </button>
+        <button class="nav-item" data-tab="reporting" onclick="switchTab('reporting')">
+          <span>8. Audit Chain &amp; Reports</span>
+          <span class="nav-count" id="navBadgeAudit">SHA256</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div><strong>Investigator:</strong> <span id="activeInvestigatorLabel">Mohamed Lefi</span></div>
+        <div style="margin-top:4px;display:flex;justify-content:space-between;align-items:center;">
+          <span>Role: <code id="activeRoleBadge" style="color:#38bdf8;">ADMIN</code></span>
+          <span id="auditHealthIndicator" class="badge badge-verified">AUDIT OK</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Investigation Workspace -->
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-case-info">
+          <span id="topCaseNumber" class="badge badge-info">DFIR-2026-0101</span>
+          <strong id="topCaseTitle" style="font-size:16px;">Loading Case...</strong>
+          <span id="topCaseSeverity" class="badge badge-critical">CRITICAL</span>
+          <span id="topCaseStatus" class="badge badge-verified">IN_PROGRESS</span>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-emerald btn-sm" onclick="verifyAllCaseEvidence()">Verify Vault &amp; Audit Chain</button>
+          <button class="btn btn-primary btn-sm" onclick="openHtmlReportWindow()">Export Executive Report</button>
+        </div>
+      </header>
+
+      <main class="workspace-content" id="workspaceContainer">
+        <!-- Populated dynamically by app.js -->
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toastBanner" class="toast-banner"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+version: "3.9"
+
+services:
+  opendfir:
+    build: .
+    container_name: opendfir-platform
+    ports:
+      - "8080:8080"
+    volumes:
+      - opendfir_data:/app/data
+    environment:
+      - OPENDFIR_DATA_DIR=/app/data
+      - OPENDFIR_JWT_SECRET=opendfir-production-jwt-secret-2026
+    restart: unless-stopped
+
+volumes:
+  opendfir_data:

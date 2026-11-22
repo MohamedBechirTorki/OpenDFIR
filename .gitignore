@@ -1,0 +1,36 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.env
+.venv
+env/
+venv/
+
+# OpenDFIR dynamic runtime directories & sensitive files
+data/opendfir.db
+data/.vault.key
+data/vault/*
+!data/vault/.gitkeep
+data/extracted/*
+!data/extracted/.gitkeep
+data/reports/*
+!data/reports/.gitkeep
+
+# IDE & OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store

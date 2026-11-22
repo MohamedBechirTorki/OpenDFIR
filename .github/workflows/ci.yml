@@ -1,0 +1,25 @@
+name: OpenDFIR CI/CD & Forensic Validation Pipeline
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  forensic-test-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout OpenDFIR Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Unit, Integration, Security, Forensic Validation & MCP Tests
+        run: python3 -m unittest discover -s tests -v

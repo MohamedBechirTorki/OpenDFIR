@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "opendfir": {
+      "command": "python3",
+      "args": ["-m", "opendfir.mcp_server"],
+      "env": {
+        "PYTHONPATH": "/home/medbt/Documents/OpenDFIR",
+        "OPENDFIR_DB_PATH": "/home/medbt/Documents/OpenDFIR/data/opendfir.db"
+      }
+    }
+  }
+}

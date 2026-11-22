@@ -1,0 +1,7 @@
+aiohttp>=3.9.0
+bcrypt>=4.0.0
+cryptography>=42.0.0
+PyJWT>=2.8.0
+PyYAML>=6.0.0
+pefile>=2023.2.7
+olefile>=0.46
