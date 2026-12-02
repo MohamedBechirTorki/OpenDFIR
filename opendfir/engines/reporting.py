@@ -13,7 +13,7 @@ def generate_case_report(
     db: ForensicDatabase,
     case_id: str,
     report_format: str = "html",
-    actor: str = "Mohamed Lefi",
+    actor: str = "Med",
 ) -> Dict[str, Any]:
     """Generate a complete court-admissible forensic investigation report in HTML, Markdown, or JSON."""
     ensure_directories()

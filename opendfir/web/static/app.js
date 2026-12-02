@@ -1,5 +1,5 @@
 /* ==========================================================================
-   OpenDFIR — Enterprise Frontend Controller
+   OpenDFIR — Comfortable & Full-CRUD Frontend Controller
    ========================================================================== */
 
 const VALID_TABS = [
@@ -15,15 +15,15 @@ const VALID_TABS = [
 ];
 
 const TAB_LABELS = {
-  dashboard: 'Command Center',
-  cases: 'Incident Queue',
+  dashboard: 'Overview',
+  cases: 'All Cases',
   evidence: 'Evidence Vault',
   artifacts: 'Forensic Artifacts',
   memory: 'Memory Forensics',
   timeline: 'Super-Timeline',
-  threatintel: 'Threat Intel & Rules',
+  threatintel: 'Threat Rules & IOCs',
   ai_mcp: 'AI Assistant & MCP',
-  reporting: 'Audit & Reporting',
+  reporting: 'Reports & Audit',
 };
 
 const state = {
@@ -36,12 +36,14 @@ const state = {
   artifactFilterModule: 'all',
   artifactSuspiciousOnly: false,
   artifactSearch: '',
+  artifactShowAll: false,
   memoryFindings: [],
   memoryFilterType: '',
   timelineData: null,
   timelineFilterModule: 'all',
   timelineFilterSeverity: 'all',
   timelineSearch: '',
+  timelineShowAll: false,
   detections: [],
   detectionFilterEngine: 'all',
   rulesCatalog: null,
@@ -49,6 +51,8 @@ const state = {
   mcpCatalog: null,
   mcpLastResult: null,
   auditData: null,
+  auditGlobalData: null,
+  auditScope: 'case',
   healthData: null,
   usersData: [],
   rbacMatrix: {},
@@ -57,6 +61,7 @@ const state = {
   casesFilterStatus: 'all',
   casesFilterSeverity: 'all',
   casesSearch: '',
+  pendingUploadFile: null,
   sortState: {
     prio: { key: 'risk_score', dir: 'desc' },
     cases: { key: 'created_at', dir: 'desc' },
@@ -73,17 +78,13 @@ function loadSavedUser() {
     const raw = localStorage.getItem('opendfir_user');
     if (raw) return JSON.parse(raw);
   } catch (_) {
-    /* ignore storage parse errors */
+    /* ignore */
   }
-  return {
-    username: 'mlefi',
-    full_name: 'Mohamed Lefi',
-    role: 'ADMIN',
-  };
+  return { username: 'med', full_name: 'Med', role: 'ADMIN' };
 }
 
 /* ==========================================================================
-   UTILITIES & ACCESSIBILITY HELPERS
+   UTILITIES & ACCESSIBILITY
    ========================================================================== */
 function showToast(msg) {
   const banner = document.getElementById('toastBanner');
@@ -122,7 +123,7 @@ function severityBadge(sev) {
   if (s === 'CRITICAL') cls = 'badge-critical';
   else if (s === 'HIGH') cls = 'badge-high';
   else if (s === 'MEDIUM') cls = 'badge-medium';
-  else if (s === 'VERIFIED' || s === 'CONTAINED') cls = 'badge-verified';
+  else if (s === 'VERIFIED' || s === 'CONTAINED' || s === 'CLOSED') cls = 'badge-verified';
   return `<span class="badge ${cls}">${esc(s)}</span>`;
 }
 
@@ -130,8 +131,15 @@ function formatNumber(n) {
   return new Intl.NumberFormat('en-US').format(Number(n || 0));
 }
 
+function formatBytes(bytes) {
+  const b = Number(bytes || 0);
+  if (b < 1024) return `${b} B`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+  return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 function getInitials(name) {
-  return String(name || 'ML')
+  return String(name || 'ME')
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -143,7 +151,7 @@ function renderEmptyState(title, desc, actionHtml = '') {
   return `
     <div class="empty-state">
       <div class="empty-state-icon" aria-hidden="true">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
           <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
         </svg>
       </div>
@@ -156,23 +164,23 @@ function renderEmptyState(title, desc, actionHtml = '') {
 
 function renderLoadingSkeleton() {
   return `
-    <div class="skeleton-grid" aria-busy="true" aria-label="Loading investigation workspace">
-      ${Array(5)
+    <div class="skeleton-grid" aria-busy="true" aria-label="Loading workspace">
+      ${Array(4)
         .fill(0)
         .map(
           () => `
         <div class="skeleton-card">
-          <div class="skeleton-line" style="width:55%;margin-bottom:10px;"></div>
-          <div class="skeleton-line" style="width:40%;height:24px;margin-bottom:8px;"></div>
-          <div class="skeleton-line" style="width:80%;height:10px;"></div>
+          <div class="skeleton-line" style="width:55%;margin-bottom:12px;"></div>
+          <div class="skeleton-line" style="width:38%;height:26px;margin-bottom:10px;"></div>
+          <div class="skeleton-line" style="width:78%;height:10px;"></div>
         </div>`
         )
         .join('')}
     </div>
     <div class="panel-card">
-      <div class="skeleton-line" style="width:30%;height:16px;margin-bottom:14px;"></div>
-      <div class="skeleton-line" style="width:92%;margin-bottom:8px;"></div>
-      <div class="skeleton-line" style="width:76%;"></div>
+      <div class="skeleton-line" style="width:30%;height:16px;margin-bottom:16px;"></div>
+      <div class="skeleton-line" style="width:92%;margin-bottom:10px;"></div>
+      <div class="skeleton-line" style="width:74%;"></div>
     </div>
   `;
 }
@@ -181,10 +189,10 @@ function renderErrorState(message) {
   return `
     <div class="error-banner" role="alert">
       <div>
-        <strong style="color:var(--sev-critical-text);">Failed to synchronize investigation data</strong>
-        <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${esc(message)}</div>
+        <strong style="color:var(--sev-critical-text);">Could not sync investigation data</strong>
+        <div style="font-size:13px;color:var(--text-secondary);margin-top:2px;">${esc(message)}</div>
       </div>
-      <button type="button" class="btn btn-primary btn-sm" onclick="retryLoadActiveCase()">Retry Sync</button>
+      <button type="button" class="btn btn-primary btn-sm" onclick="retryLoadActiveCase()">Retry</button>
     </div>
   `;
 }
@@ -198,9 +206,7 @@ function sortItems(items, tableKey, getterMap) {
   return [...items].sort((a, b) => {
     const va = getter(a);
     const vb = getter(b);
-    if (typeof va === 'number' && typeof vb === 'number') {
-      return (va - vb) * mult;
-    }
+    if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * mult;
     return String(va ?? '').localeCompare(String(vb ?? '')) * mult;
   });
 }
@@ -230,8 +236,12 @@ function renderSortTh(tableKey, colKey, label) {
   `;
 }
 
+function trashSvg() {
+  return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+}
+
 /* ==========================================================================
-   MODAL, SIDEBAR & KEYBOARD CONTROLS
+   MODAL, CONFIRMATION, SIDEBAR & KEYBOARD CONTROLS
    ========================================================================== */
 function openModal(title, bodyHtml) {
   const backdrop = document.getElementById('globalModalBackdrop');
@@ -253,6 +263,36 @@ function closeModal() {
 function closeModalOnBackdrop(e) {
   if (e.target && e.target.id === 'globalModalBackdrop') {
     closeModal();
+  }
+}
+
+function openConfirmModal({ title, message, confirmLabel, onConfirmFn }) {
+  window.__pendingConfirmAction = onConfirmFn;
+  openModal(
+    title,
+    `
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <p style="margin:0;color:var(--text-secondary);font-size:13.5px;line-height:1.55;">${esc(message)}</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button type="button" id="confirmActionBtn" class="btn btn-danger" onclick="executePendingConfirm()">${esc(confirmLabel || 'Delete')}</button>
+      </div>
+    </div>
+    `
+  );
+}
+
+async function executePendingConfirm() {
+  const btn = document.getElementById('confirmActionBtn');
+  if (btn) btn.disabled = true;
+  try {
+    if (typeof window.__pendingConfirmAction === 'function') {
+      await window.__pendingConfirmAction();
+    }
+    closeModal();
+  } finally {
+    window.__pendingConfirmAction = null;
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -296,8 +336,7 @@ document.addEventListener('keydown', (e) => {
 
 function onGlobalSearchKey(e) {
   if (e.key === 'Enter') {
-    const val = e.target.value.trim();
-    state.artifactSearch = val;
+    state.artifactSearch = e.target.value.trim();
     switchTab('artifacts');
   }
 }
@@ -317,11 +356,7 @@ async function apiFetch(path, options = {}) {
     ...(options.headers || {}),
   };
 
-  const resp = await fetch(path, {
-    ...options,
-    headers,
-  });
-
+  const resp = await fetch(path, { ...options, headers });
   if (!resp.ok) {
     let errMsg = `HTTP ${resp.status}`;
     try {
@@ -340,6 +375,7 @@ function syncUrlState() {
   const params = new URLSearchParams(window.location.search);
   if (state.currentTab) params.set('tab', state.currentTab);
   if (state.activeCaseId) params.set('case', state.activeCaseId);
+  else params.delete('case');
   const nextUrl = `${window.location.pathname}?${params.toString()}`;
   window.history.replaceState(null, '', nextUrl);
 }
@@ -372,7 +408,6 @@ async function initApp() {
     state.healthData = healthRes;
     state.usersData = usersRes.users || [];
     state.rbacMatrix = usersRes.rbac_matrix || {};
-
     updateHealthPill();
 
     if (urlCase && state.cases.some((c) => c.id === urlCase || c.case_number === urlCase)) {
@@ -389,6 +424,7 @@ async function initApp() {
       await loadActiveCaseBundle(state.activeCaseId);
     } else {
       state.isLoading = false;
+      updateTopbarAndCounts();
       renderCurrentTab();
     }
   } catch (err) {
@@ -401,7 +437,7 @@ async function initApp() {
 }
 
 function updateInvestigatorFooter() {
-  const u = state.currentUser || { full_name: 'Mohamed Lefi', role: 'ADMIN' };
+  const u = state.currentUser || { full_name: 'Med', role: 'ADMIN' };
   const avatarEl = document.getElementById('activeInvestigatorAvatar');
   const nameEl = document.getElementById('activeInvestigatorLabel');
   const roleEl = document.getElementById('activeRoleBadge');
@@ -418,9 +454,9 @@ function updateHealthPill() {
   const mcpCount = document.getElementById('navCountMcp');
   const valid = h.security?.audit_chain_valid !== false;
   if (dot) dot.classList.toggle('is-error', !valid);
-  if (lbl) lbl.textContent = h.status === 'OPERATIONAL' ? 'Operational' : h.status;
+  if (lbl) lbl.textContent = h.status === 'OPERATIONAL' ? 'Healthy' : h.status;
   if (mcpCount && h.mcp_server?.tools_count) {
-    mcpCount.textContent = `${h.mcp_server.tools_count} MCP`;
+    mcpCount.textContent = String(h.mcp_server.tools_count);
   }
 }
 
@@ -428,7 +464,7 @@ function renderCaseSelector() {
   const sel = document.getElementById('caseSelector');
   if (!sel) return;
   if (state.cases.length === 0) {
-    sel.innerHTML = '<option value="">No active cases</option>';
+    sel.innerHTML = '<option value="">No cases available</option>';
     return;
   }
   sel.innerHTML = state.cases
@@ -445,16 +481,14 @@ async function onCaseChange(newCaseId) {
   if (!newCaseId) return;
   state.activeCaseId = newCaseId;
   state.aiLastResponse = null;
+  state.pendingUploadFile = null;
   syncUrlState();
   await loadActiveCaseBundle(newCaseId);
 }
 
 async function retryLoadActiveCase() {
-  if (state.activeCaseId) {
-    await loadActiveCaseBundle(state.activeCaseId);
-  } else {
-    await initApp();
-  }
+  if (state.activeCaseId) await loadActiveCaseBundle(state.activeCaseId);
+  else await initApp();
 }
 
 async function loadActiveCaseBundle(caseId) {
@@ -484,6 +518,7 @@ async function loadActiveCaseBundle(caseId) {
     state.timelineData = tlRes;
     state.detections = tiRes.detections || [];
     state.auditData = auditRes;
+    state.auditGlobalData = null;
     state.healthData = healthRes;
     state.isLoading = false;
 
@@ -502,35 +537,18 @@ async function loadActiveCaseBundle(caseId) {
 
 function updateTopbarAndCounts() {
   const c = state.activeCaseData;
-  if (!c) return;
+  const caseNumEl = document.getElementById('topCaseNumber');
+  const caseTitleEl = document.getElementById('topCaseTitle');
+  if (c) {
+    if (caseNumEl) caseNumEl.textContent = c.case_number;
+    if (caseTitleEl) caseTitleEl.textContent = c.title;
+  } else {
+    if (caseNumEl) caseNumEl.textContent = 'NONE';
+    if (caseTitleEl) caseTitleEl.textContent = 'No active investigation';
+  }
 
-  document.getElementById('topCaseNumber').textContent = c.case_number;
-  document.getElementById('topCaseTitle').textContent = c.title;
-
-  const sevEl = document.getElementById('topCaseSeverity');
-  sevEl.textContent = c.severity;
-  sevEl.className = `badge ${
-    c.severity === 'CRITICAL'
-      ? 'badge-critical'
-      : c.severity === 'HIGH'
-      ? 'badge-high'
-      : c.severity === 'MEDIUM'
-      ? 'badge-medium'
-      : 'badge-info'
-  }`;
-
-  const statusEl = document.getElementById('topCaseStatus');
-  statusEl.textContent = c.status;
-  statusEl.className = `badge ${
-    c.status === 'CONTAINED' || c.status === 'CLOSED'
-      ? 'badge-verified'
-      : c.status === 'IN_PROGRESS'
-      ? 'badge-info'
-      : 'badge-medium'
-  }`;
-
-  const bc = document.getElementById('topSectionBreadcrumb');
-  if (bc) bc.textContent = TAB_LABELS[state.currentTab] || 'Command Center';
+  const titleEl = document.getElementById('topSectionTitle');
+  if (titleEl) titleEl.textContent = TAB_LABELS[state.currentTab] || 'Overview';
 
   document.getElementById('navCountCases').textContent = state.cases.length;
   document.getElementById('navCountEvidence').textContent = state.evidence.length;
@@ -541,12 +559,12 @@ function updateTopbarAndCounts() {
     : 0;
   document.getElementById('navCountDetections').textContent = state.detections.length;
 
-  const auditValid = state.auditData?.verification?.valid;
+  const auditValid = state.auditData?.verification?.valid ?? state.healthData?.security?.audit_chain_valid ?? true;
   const auditEl = document.getElementById('auditHealthIndicator');
   const auditDot = document.getElementById('auditStatusDot');
   if (auditEl) {
     auditEl.textContent = auditValid ? 'VERIFIED' : 'TAMPER ALERT';
-    auditEl.className = auditValid ? 'badge badge-verified' : 'badge badge-critical';
+    auditEl.classList.toggle('is-error', !auditValid);
   }
   if (auditDot) {
     auditDot.classList.toggle('is-error', !auditValid);
@@ -557,14 +575,11 @@ function updateNavActiveState() {
   document.querySelectorAll('#sidebarNav .nav-item').forEach((btn) => {
     const isActive = btn.dataset.tab === state.currentTab;
     btn.classList.toggle('active', isActive);
-    if (isActive) {
-      btn.setAttribute('aria-current', 'page');
-    } else {
-      btn.removeAttribute('aria-current');
-    }
+    if (isActive) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   });
-  const bc = document.getElementById('topSectionBreadcrumb');
-  if (bc) bc.textContent = TAB_LABELS[state.currentTab] || 'Command Center';
+  const titleEl = document.getElementById('topSectionTitle');
+  if (titleEl) titleEl.textContent = TAB_LABELS[state.currentTab] || 'Overview';
 }
 
 function switchTab(tabName) {
@@ -580,7 +595,7 @@ async function renderCurrentTab() {
   const container = document.getElementById('workspaceContainer');
   if (!container) return;
 
-  if (state.isLoading && !state.activeCaseData) {
+  if (state.isLoading && !state.activeCaseData && state.currentTab !== 'cases') {
     container.innerHTML = renderLoadingSkeleton();
     return;
   }
@@ -597,9 +612,9 @@ async function renderCurrentTab() {
 
   if (!state.activeCaseData) {
     container.innerHTML = renderEmptyState(
-      'No Forensic Case Selected',
-      'Create a new investigation case to begin ingesting and correlating digital evidence.',
-      '<button type="button" class="btn btn-primary btn-sm" onclick="openNewCaseModal()">Create First Case</button>'
+      'No Active Case Selected',
+      'Create a new investigation case or select one from All Cases to begin.',
+      '<button type="button" class="btn btn-primary btn-sm" onclick="openNewCaseModal()">+ Create New Case</button>'
     );
     return;
   }
@@ -622,15 +637,11 @@ async function renderCurrentTab() {
         container.innerHTML = renderTimelineTab();
         break;
       case 'threatintel':
-        if (!state.rulesCatalog) {
-          state.rulesCatalog = await apiFetch('/api/v1/rules');
-        }
+        if (!state.rulesCatalog) state.rulesCatalog = await apiFetch('/api/v1/rules');
         container.innerHTML = renderThreatIntelTab();
         break;
       case 'ai_mcp':
-        if (!state.mcpCatalog) {
-          state.mcpCatalog = await apiFetch('/api/v1/mcp/catalog');
-        }
+        if (!state.mcpCatalog) state.mcpCatalog = await apiFetch('/api/v1/mcp/catalog');
         if (!state.aiLastResponse) {
           state.aiLastResponse = await apiFetch(
             `/api/v1/cases/${state.activeCaseId}/ai-query`,
@@ -645,6 +656,9 @@ async function renderCurrentTab() {
         container.innerHTML = renderAiMcpTab();
         break;
       case 'reporting':
+        if (state.auditScope === 'all' && !state.auditGlobalData) {
+          state.auditGlobalData = await apiFetch('/api/v1/audit');
+        }
         container.innerHTML = renderReportingTab();
         break;
     }
@@ -654,7 +668,7 @@ async function renderCurrentTab() {
 }
 
 /* ==========================================================================
-   1. COMMAND CENTER & OVERVIEW
+   1. OVERVIEW (CLEAN & COMFORTABLE)
    ========================================================================== */
 function renderWorkflowStepper() {
   const hasEvidence = state.evidence.length > 0;
@@ -666,58 +680,19 @@ function renderWorkflowStepper() {
   );
 
   const steps = [
-    {
-      num: '1',
-      title: 'Evidence Vault',
-      meta: `${state.evidence.length} sealed`,
-      done: hasEvidence,
-      active: !hasEvidence,
-      tab: 'evidence',
-    },
-    {
-      num: '2',
-      title: 'Artifact Extraction',
-      meta: `${state.artifacts.length} traces`,
-      done: hasArtifacts,
-      active: hasEvidence && !hasArtifacts,
-      tab: 'artifacts',
-    },
-    {
-      num: '3',
-      title: 'Memory & Threat Rules',
-      meta: `${state.detections.length} rule hits`,
-      done: hasAnalysis,
-      active: hasArtifacts && !hasAnalysis,
-      tab: 'threatintel',
-    },
-    {
-      num: '4',
-      title: 'Timeline Correlation',
-      meta: `${state.timelineData?.total_events || 0} events`,
-      done: hasTimeline,
-      active: hasAnalysis && !hasTimeline,
-      tab: 'timeline',
-    },
-    {
-      num: '5',
-      title: 'Custody & Reporting',
-      meta: hasReport ? 'Report compiled' : 'Ready to export',
-      done: hasReport,
-      active: hasTimeline && !hasReport,
-      tab: 'reporting',
-    },
+    { num: '1', title: 'Evidence Vault', meta: `${state.evidence.length} sealed`, done: hasEvidence, active: !hasEvidence, tab: 'evidence' },
+    { num: '2', title: 'Artifacts', meta: `${state.artifacts.length} extracted`, done: hasArtifacts, active: hasEvidence && !hasArtifacts, tab: 'artifacts' },
+    { num: '3', title: 'Rules & Memory', meta: `${state.detections.length} rule hits`, done: hasAnalysis, active: hasArtifacts && !hasAnalysis, tab: 'threatintel' },
+    { num: '4', title: 'Timeline', meta: `${state.timelineData?.total_events || 0} events`, done: hasTimeline, active: hasAnalysis && !hasTimeline, tab: 'timeline' },
+    { num: '5', title: 'Report', meta: hasReport ? 'Compiled' : 'Ready', done: hasReport, active: hasTimeline && !hasReport, tab: 'reporting' },
   ];
 
   return `
-    <div class="workflow-stepper" role="region" aria-label="Investigation workflow progress">
+    <div class="workflow-stepper" role="region" aria-label="Investigation progress">
       ${steps
         .map(
           (s) => `
-        <button
-          type="button"
-          class="workflow-step ${s.done ? 'is-complete' : s.active ? 'is-active' : ''}"
-          onclick="switchTab('${s.tab}')"
-        >
+        <button type="button" class="workflow-step ${s.done ? 'is-complete' : s.active ? 'is-active' : ''}" onclick="switchTab('${s.tab}')">
           <div class="workflow-step-badge">${s.done ? '✓' : s.num}</div>
           <div class="workflow-step-info">
             <div class="workflow-step-title">${esc(s.title)}</div>
@@ -741,10 +716,10 @@ function renderSeverityDistributionCard() {
   const total = Object.values(counts).reduce((a, b) => a + b, 0) || 1;
 
   const segments = [
-    { key: 'CRITICAL', color: '#e11d48', val: counts.CRITICAL },
-    { key: 'HIGH', color: '#ea580c', val: counts.HIGH },
-    { key: 'MEDIUM', color: '#d97706', val: counts.MEDIUM },
-    { key: 'INFO', color: '#3b82f6', val: counts.INFO },
+    { key: 'CRITICAL', color: 'var(--sev-critical-solid)', val: counts.CRITICAL },
+    { key: 'HIGH', color: 'var(--sev-high-solid)', val: counts.HIGH },
+    { key: 'MEDIUM', color: 'var(--sev-medium-solid)', val: counts.MEDIUM },
+    { key: 'INFO', color: 'var(--sev-info-solid)', val: counts.INFO },
   ];
 
   let offset = 0;
@@ -752,30 +727,24 @@ function renderSeverityDistributionCard() {
     .filter((s) => s.val > 0)
     .map((s) => {
       const pct = (s.val / total) * 100;
-      const r = `<rect x="${offset.toFixed(2)}%" y="0" width="${pct.toFixed(2)}%" height="16" fill="${s.color}" />`;
+      const r = `<rect x="${offset.toFixed(2)}%" y="0" width="${pct.toFixed(2)}%" height="14" fill="${s.color}" />`;
       offset += pct;
       return r;
     })
     .join('');
 
-  const engines = { YARA: 0, SIGMA: 0, IOC_DOMAIN: 0, IOC_IP: 0 };
-  state.detections.forEach((d) => {
-    if (d.engine_type in engines) engines[d.engine_type] += 1;
-  });
-  const maxEng = Math.max(1, ...Object.values(engines));
-
   return `
     <div class="panel-card" style="margin-bottom:0;">
       <div class="panel-header">
         <div>
-          <div class="panel-title">Severity &amp; Detection Telemetry</div>
-          <div class="panel-subtitle">Combined artifact and detection severity distribution (${items.length} records)</div>
+          <div class="panel-title">Severity Breakdown</div>
+          <div class="panel-subtitle">${items.length} total findings &amp; artifacts across this case</div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('threatintel')">Inspect Rules</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('threatintel')">Threat Rules</button>
       </div>
 
-      <svg class="stacked-bar-svg" viewBox="0 0 400 16" preserveAspectRatio="none" role="img" aria-label="Severity distribution chart">
-        ${rects || '<rect x="0" y="0" width="100%" height="16" fill="#1c2230" />'}
+      <svg class="stacked-bar-svg" viewBox="0 0 400 14" preserveAspectRatio="none" role="img" aria-label="Severity distribution chart">
+        ${rects || '<rect x="0" y="0" width="100%" height="14" fill="var(--border-subtle)" />'}
       </svg>
 
       <div class="sev-legend-grid">
@@ -792,49 +761,25 @@ function renderSeverityDistributionCard() {
           )
           .join('')}
       </div>
-
-      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);">
-        <div class="field-label" style="margin-bottom:8px;">Detection Engine Hits</div>
-        <div class="bar-chart-list">
-          ${Object.entries(engines)
-            .map(([eng, cnt]) => {
-              const pct = Math.round((cnt / maxEng) * 100);
-              const cls =
-                eng === 'YARA'
-                  ? 'bar-chart-fill--critical'
-                  : eng === 'SIGMA'
-                  ? 'bar-chart-fill--high'
-                  : 'bar-chart-fill--purple';
-              return `
-                <div class="bar-chart-row">
-                  <span class="bar-chart-label mono">${esc(eng)}</span>
-                  <div class="bar-chart-track"><div class="bar-chart-fill ${cls}" style="width:${pct}%"></div></div>
-                  <span class="bar-chart-count">${cnt}</span>
-                </div>`;
-            })
-            .join('')}
-        </div>
-      </div>
     </div>
   `;
 }
 
-function renderArtifactAndActivityCard() {
+function renderArtifactSourcesCard() {
   const modCounts = { windows: 0, memory: 0, browser: 0, filesystem: 0, network: 0 };
   state.artifacts.forEach((a) => {
     if (a.module in modCounts) modCounts[a.module] += 1;
   });
   const maxMod = Math.max(1, ...Object.values(modCounts));
-  const recentLogs = (state.auditData?.logs || []).slice(0, 4);
 
   return `
     <div class="panel-card" style="margin-bottom:0;">
       <div class="panel-header">
         <div>
-          <div class="panel-title">Extractor Telemetry &amp; Recent Custody Events</div>
-          <div class="panel-subtitle">Artifact volume per analysis module and latest hash-chained audit logs</div>
+          <div class="panel-title">Artifact Sources</div>
+          <div class="panel-subtitle">Extracted records grouped by forensic analyzer</div>
         </div>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('reporting')">Full Ledger</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('artifacts')">Inspect All</button>
       </div>
 
       <div class="bar-chart-list">
@@ -849,31 +794,6 @@ function renderArtifactAndActivityCard() {
               </div>`;
           })
           .join('')}
-      </div>
-
-      <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);">
-        <div class="field-label" style="margin-bottom:8px;">Recent Audit Trail</div>
-        <div class="activity-feed">
-          ${
-            recentLogs.length
-              ? recentLogs
-                  .map(
-                    (l) => `
-                  <div class="activity-item">
-                    <div class="activity-main">
-                      <div class="activity-title">
-                        <span class="badge badge-verified">${esc(l.action)}</span>
-                        <span style="font-weight:600;color:var(--text-primary);">${esc(l.actor)}</span>
-                      </div>
-                      <div class="activity-meta mono tabular">#${l.seq} &bull; ${esc(l.timestamp)}</div>
-                    </div>
-                    <span class="mono" style="font-size:10.5px;color:var(--accent-blue);">${esc(l.entry_hash.slice(0, 10))}…</span>
-                  </div>`
-                  )
-                  .join('')
-              : '<div style="font-size:12px;color:var(--text-muted);">No audit entries recorded for this case yet.</div>'
-          }
-        </div>
       </div>
     </div>
   `;
@@ -901,25 +821,23 @@ function renderDashboardTab() {
       (p) => `
       <tr>
         <td>
-          <div style="font-weight:600;color:var(--text-primary);">${esc(p.filename)}</div>
-          <div class="mono tabular" style="color:var(--text-muted);font-size:11px;">SHA256: ${esc(p.sha256.slice(0, 20))}…</div>
+          <div style="font-weight:600;">${esc(p.filename)}</div>
+          <div class="mono tabular" style="color:var(--text-muted);font-size:11.5px;">${esc(p.sha256.slice(0, 18))}…</div>
         </td>
-        <td><span class="badge badge-case">${esc(p.evidence_type)}</span></td>
+        <td style="color:var(--text-secondary);">${esc(p.evidence_type)}</td>
         <td>
           <div class="risk-meter">
             <div class="risk-meter-track">
               <div class="risk-meter-fill" style="width:${p.risk_score}%;background:${
-                p.risk_score >= 65 ? 'var(--sev-critical-text)' : p.risk_score >= 35 ? 'var(--sev-high-text)' : 'var(--accent-blue)'
+                p.risk_score >= 65 ? 'var(--sev-critical-solid)' : p.risk_score >= 35 ? 'var(--sev-high-solid)' : 'var(--accent-blue)'
               };"></div>
             </div>
-            <strong class="mono tabular" style="color:${
-              p.risk_score >= 65 ? 'var(--sev-critical-text)' : p.risk_score >= 35 ? 'var(--sev-high-text)' : 'var(--text-primary)'
-            };">${p.risk_score}</strong>
+            <strong class="mono tabular">${p.risk_score}</strong>
           </div>
         </td>
         <td>${severityBadge(p.risk_score >= 65 ? 'CRITICAL' : p.risk_score >= 35 ? 'HIGH' : 'INFO')}</td>
-        <td class="mono tabular" style="font-size:11.5px;">${p.suspicious_artifacts} susp / ${p.threat_detections} hits</td>
-        <td style="font-size:12px;color:var(--text-secondary);">${esc((p.key_findings || []).join(' • ') || 'Standard baseline')}</td>
+        <td class="mono tabular" style="color:var(--text-secondary);">${p.suspicious_artifacts} susp / ${p.threat_detections} hits</td>
+        <td style="color:var(--text-secondary);">${esc((p.key_findings || []).join(' • ') || 'Baseline')}</td>
       </tr>`
     )
     .join('');
@@ -929,44 +847,77 @@ function renderDashboardTab() {
       (n) => `
       <div class="note-card">
         <div class="note-card-header">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <strong style="color:var(--text-primary);font-size:12px;">${esc(n.author)}</strong>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong style="font-size:13px;">${esc(n.author)}</strong>
             <span class="badge badge-case">${esc(n.note_type)}</span>
+            <span class="mono tabular" style="color:var(--text-muted);font-size:11.5px;">${esc(n.created_at)}</span>
           </div>
-          <span class="mono tabular" style="color:var(--text-muted);font-size:11px;">${esc(n.created_at)}</span>
+          <button
+            type="button"
+            class="icon-btn icon-btn--danger"
+            onclick="confirmDeleteNote('${esc(n.id)}')"
+            aria-label="Delete note"
+            title="Remove note"
+          >${trashSvg()}</button>
         </div>
-        <div style="color:var(--text-secondary);font-size:12.5px;line-height:1.5;">${esc(n.content)}</div>
+        <div style="color:var(--text-secondary);font-size:13.5px;line-height:1.55;">${esc(n.content)}</div>
       </div>`
     )
     .join('');
 
   return `
+    <!-- Case Hero Card -->
+    <div class="case-hero-card">
+      <div class="case-hero-top">
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="mono-pill">${esc(c.case_number)}</span>
+            ${severityBadge(c.severity)}
+            ${severityBadge(c.status)}
+          </div>
+          <h2 class="case-hero-title">${esc(c.title)}</h2>
+          <p class="case-hero-desc">${esc(c.description || 'No incident summary recorded.')}</p>
+          <div class="case-hero-meta">
+            <span>Lead: <strong style="color:var(--text-primary);">${esc(c.assigned_investigator)}</strong></span>
+            <span>&bull;</span>
+            <span>${mitreSet.size} MITRE ATT&amp;CK techniques</span>
+            ${(c.tags || []).map((t) => `<span class="mono-pill">#${esc(t)}</span>`).join('')}
+          </div>
+        </div>
+
+        <div class="case-hero-controls">
+          <select id="caseStatusSelect" class="select" style="width:155px;" aria-label="Change case status" onchange="updateCaseStatus(this.value)">
+            ${['OPEN', 'IN_PROGRESS', 'CONTAINED', 'CLOSED']
+              .map((st) => `<option value="${st}" ${c.status === st ? 'selected' : ''}>${st}</option>`)
+              .join('')}
+          </select>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openEditCaseModal('${esc(c.id)}')">Edit Case</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="confirmDeleteCase('${esc(c.id)}')" title="Delete this case">
+            ${trashSvg()}
+            <span>Delete</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
     ${renderWorkflowStepper()}
 
     <div class="kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-label">Evidence Ingested</div>
+        <div class="kpi-label">Evidence Sealed</div>
         <div class="kpi-value-row">
           <div class="kpi-value">${state.evidence.length}</div>
-          <span class="badge badge-verified">AES SEALED</span>
+          <span class="badge badge-verified">VAULT</span>
         </div>
-        <div class="kpi-sub">Cryptographic vault preservation</div>
+        <div class="kpi-sub">SHA-256 &amp; AES-Fernet encrypted</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Extracted Artifacts</div>
+        <div class="kpi-label">Suspicious Artifacts</div>
         <div class="kpi-value-row">
-          <div class="kpi-value">${state.artifacts.length}</div>
-          <span class="badge badge-high">${suspCount} SUSP</span>
+          <div class="kpi-value kpi-value--high">${suspCount}</div>
+          <span class="mono-pill">${state.artifacts.length} total</span>
         </div>
-        <div class="kpi-sub">MFT, Browser, Logs, Prefetch, PCAP</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Memory Indicators</div>
-        <div class="kpi-value-row">
-          <div class="kpi-value kpi-value--high">${critMem}</div>
-          <span class="badge badge-info">${state.memoryFindings.length} TOTAL</span>
-        </div>
-        <div class="kpi-sub">RWX injections, C2 sockets, DLLs</div>
+        <div class="kpi-sub">${critMem} high/critical memory indicators</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Threat Detections</div>
@@ -974,53 +925,29 @@ function renderDashboardTab() {
           <div class="kpi-value kpi-value--critical">${state.detections.length}</div>
           <span class="badge badge-critical">RULES HIT</span>
         </div>
-        <div class="kpi-sub">Correlated YARA, Sigma &amp; IOC Feed</div>
+        <div class="kpi-sub">YARA, Sigma &amp; IOC matches</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">MITRE ATT&amp;CK Scope</div>
+        <div class="kpi-label">Timeline Events</div>
         <div class="kpi-value-row">
-          <div class="kpi-value kpi-value--mitre">${mitreSet.size}</div>
-          <span class="badge badge-mitre">TECHNIQUES</span>
+          <div class="kpi-value">${state.timelineData?.total_events || 0}</div>
+          <span class="mono-pill">${(state.timelineData?.attack_clusters || []).length} phases</span>
         </div>
-        <div class="kpi-sub">${esc(Array.from(mitreSet).slice(0, 3).join(', ') || 'No mapped techniques')}</div>
+        <div class="kpi-sub">Normalized UTC ISO-8601</div>
       </div>
     </div>
 
-    <div class="grid-2" style="margin-bottom:16px;">
+    <div class="grid-2" style="margin-bottom:20px;">
       ${renderSeverityDistributionCard()}
-      ${renderArtifactAndActivityCard()}
-    </div>
-
-    <!-- Case Context Banner -->
-    <div class="panel-card">
-      <div class="panel-header">
-        <div class="panel-title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-          <span>Incident Context &amp; Operational Status</span>
-        </div>
-        <div class="filter-toolbar">
-          <select id="caseStatusSelect" class="select" style="width:170px;font-size:12px;" aria-label="Case status" onchange="updateCaseStatus(this.value)">
-            ${['OPEN', 'IN_PROGRESS', 'CONTAINED', 'CLOSED']
-              .map((st) => `<option value="${st}" ${c.status === st ? 'selected' : ''}>Status: ${st}</option>`)
-              .join('')}
-          </select>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('timeline')">View Timeline</button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="switchTab('ai_mcp')">Ask AI Analyst</button>
-        </div>
-      </div>
-      <p style="margin:0 0 10px;color:var(--text-secondary);font-size:13px;line-height:1.55;">${esc(c.description || 'No incident description provided.')}</p>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-        <span class="badge badge-info">Lead: ${esc(c.assigned_investigator)}</span>
-        ${(c.tags || []).map((t) => `<span class="badge badge-mitre">#${esc(t)}</span>`).join('')}
-      </div>
+      ${renderArtifactSourcesCard()}
     </div>
 
     <!-- Risk Prioritization Matrix -->
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">Forensic Risk Prioritization Matrix</div>
-          <div class="panel-subtitle">Automated scoring computed from artifact anomalies, RWX memory allocations, and YARA signatures</div>
+          <div class="panel-title">Evidence Risk Prioritization</div>
+          <div class="panel-subtitle">Automated scoring computed from artifact anomalies, memory injections, and rule hits</div>
         </div>
       </div>
       ${
@@ -1029,12 +956,12 @@ function renderDashboardTab() {
               <table class="forensic-table">
                 <thead>
                   <tr>
-                    ${renderSortTh('prio', 'filename', 'Evidence Target')}
-                    ${renderSortTh('prio', 'evidence_type', 'Format')}
+                    ${renderSortTh('prio', 'filename', 'Evidence File')}
+                    ${renderSortTh('prio', 'evidence_type', 'Type')}
                     ${renderSortTh('prio', 'risk_score', 'Risk Score')}
-                    <th>Priority Tier</th>
-                    ${renderSortTh('prio', 'suspicious_artifacts', 'Detection Density')}
-                    <th>Key Forensic Indicators</th>
+                    <th>Priority</th>
+                    ${renderSortTh('prio', 'suspicious_artifacts', 'Findings')}
+                    <th>Key Indicators</th>
                   </tr>
                 </thead>
                 <tbody>${prioRows}</tbody>
@@ -1042,30 +969,27 @@ function renderDashboardTab() {
             </div>`
           : renderEmptyState(
               'No Evidence Prioritized Yet',
-              'Ingest forensic evidence in the Evidence Vault to compute automated risk scores.',
+              'Upload or ingest evidence in the Evidence Vault to calculate risk scores.',
               '<button type="button" class="btn btn-primary btn-sm" onclick="switchTab(\'evidence\')">Go to Evidence Vault</button>'
             )
       }
     </div>
 
-    <!-- Analyst Notes Section -->
+    <!-- Analyst Notes -->
     <div class="panel-card">
       <div class="panel-header">
-        <div class="panel-title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          <span>Investigator Activity Log &amp; Case Notes</span>
-        </div>
+        <div class="panel-title">Investigator Notes</div>
       </div>
-      <div>${notesHtml || '<div style="color:var(--text-muted);font-size:12.5px;padding:6px 0;">No analyst notes logged for this incident yet.</div>'}</div>
-      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
-        <select id="newNoteType" class="select" style="width:150px;" aria-label="Note category">
+      <div>${notesHtml || '<div style="color:var(--text-muted);font-size:13px;padding:6px 0;">No notes recorded for this case yet.</div>'}</div>
+      <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;">
+        <select id="newNoteType" class="select" style="width:155px;" aria-label="Note category">
           <option value="FINDING">FINDING</option>
           <option value="CONTAINMENT">CONTAINMENT</option>
           <option value="EVIDENCE">EVIDENCE</option>
           <option value="INVESTIGATION">INVESTIGATION</option>
         </select>
-        <input id="newNoteContent" class="input" style="flex:1;min-width:240px;" aria-label="New investigator note" placeholder="Document containment actions, malware findings, or next steps…" />
-        <button type="button" id="appendNoteBtn" class="btn btn-primary" onclick="submitCaseNote()">Append Note</button>
+        <input id="newNoteContent" class="input" style="flex:1;min-width:240px;" aria-label="New investigator note" placeholder="Write a containment update, finding, or next investigation step…" />
+        <button type="button" id="appendNoteBtn" class="btn btn-primary" onclick="submitCaseNote()">Add Note</button>
       </div>
     </div>
   `;
@@ -1090,7 +1014,7 @@ async function submitCaseNote() {
   const content = input?.value.trim();
   const noteType = document.getElementById('newNoteType')?.value || 'FINDING';
   if (!content) {
-    showToast('Enter a note before appending');
+    showToast('Enter a note first');
     return;
   }
   if (btn) btn.disabled = true;
@@ -1098,22 +1022,35 @@ async function submitCaseNote() {
     await apiFetch(`/api/v1/cases/${state.activeCaseId}/notes`, {
       method: 'POST',
       body: JSON.stringify({
-        author: state.currentUser?.full_name || 'Mohamed Lefi',
+        author: state.currentUser?.full_name || 'Med',
         note_type: noteType,
         content,
       }),
     });
-    showToast('Analyst finding logged and hash-chained in audit ledger');
+    showToast('Note added and recorded in custody ledger');
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
-    showToast('Failed to append note: ' + err.message);
+    showToast('Failed to add note: ' + err.message);
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
+function confirmDeleteNote(noteId) {
+  openConfirmModal({
+    title: 'Delete Case Note',
+    message: 'Remove this note from the case? This deletion will be recorded in the custody audit ledger.',
+    confirmLabel: 'Delete Note',
+    onConfirmFn: async () => {
+      await apiFetch(`/api/v1/cases/${state.activeCaseId}/notes/${noteId}`, { method: 'DELETE' });
+      showToast('Note removed');
+      await loadActiveCaseBundle(state.activeCaseId);
+    },
+  });
+}
+
 /* ==========================================================================
-   INCIDENT QUEUE (ALL CASES MANAGEMENT)
+   2. ALL CASES (FULL CREATE / EDIT / DELETE)
    ========================================================================== */
 function getFilteredCases() {
   const filtered = state.cases.filter((c) => {
@@ -1139,31 +1076,31 @@ function getFilteredCases() {
 function renderCasesRowsHtml() {
   const items = getFilteredCases();
   if (!items.length) {
-    return `<tr><td colspan="7">${renderEmptyState('No Matching Incidents', 'Adjust status, severity, or search filters to view cases.')}</td></tr>`;
+    return `<tr><td colspan="7">${renderEmptyState('No Matching Cases', 'Create a new case or clear your filters.', '<button type="button" class="btn btn-primary btn-sm" onclick="openNewCaseModal()">+ New Case</button>')}</td></tr>`;
   }
   return items
     .map(
       (c) => `
       <tr>
-        <td class="mono tabular" style="white-space:nowrap;">
-          <strong style="color:var(--accent-blue);">${esc(c.case_number)}</strong>
-        </td>
+        <td class="mono tabular" style="white-space:nowrap;"><strong>${esc(c.case_number)}</strong></td>
         <td>
-          <div style="font-weight:600;color:var(--text-primary);">${esc(c.title)}</div>
-          <div style="font-size:11.5px;color:var(--text-muted);">Lead: ${esc(c.assigned_investigator)} &bull; <span class="mono tabular">${esc(c.created_at)}</span></div>
+          <div style="font-weight:600;">${esc(c.title)}</div>
+          <div style="font-size:12px;color:var(--text-muted);">Lead: ${esc(c.assigned_investigator)} &bull; <span class="mono tabular">${esc(c.created_at)}</span></div>
         </td>
         <td>${severityBadge(c.severity)}</td>
-        <td><span class="badge ${c.status === 'CONTAINED' || c.status === 'CLOSED' ? 'badge-verified' : 'badge-info'}">${esc(c.status)}</span></td>
+        <td>${severityBadge(c.status)}</td>
         <td class="mono tabular">${c.evidence_count || 0} items</td>
         <td class="mono tabular">${c.detection_count || 0} hits / ${c.artifact_count || 0} traces</td>
         <td>
-          <button
-            type="button"
-            class="btn ${c.id === state.activeCaseId ? 'btn-secondary' : 'btn-primary'} btn-sm"
-            onclick="selectCaseFromQueue('${esc(c.id)}')"
-          >
-            ${c.id === state.activeCaseId ? 'Active' : 'Open Case'}
-          </button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" class="btn ${c.id === state.activeCaseId ? 'btn-secondary' : 'btn-primary'} btn-sm" onclick="selectCaseFromQueue('${esc(c.id)}')">
+              ${c.id === state.activeCaseId ? 'Active' : 'Open'}
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="openEditCaseModal('${esc(c.id)}')">Edit</button>
+            <button type="button" class="icon-btn icon-btn--danger" onclick="confirmDeleteCase('${esc(c.id)}')" aria-label="Delete case ${esc(c.case_number)}" title="Delete case">
+              ${trashSvg()}
+            </button>
+          </div>
         </td>
       </tr>`
     )
@@ -1175,8 +1112,8 @@ function renderCasesTab() {
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">Incident Management Queue (<span id="casesResultCount" class="tabular">${getFilteredCases().length}</span>)</div>
-          <div class="panel-subtitle">Filter, sort, and triage all digital forensics investigations</div>
+          <div class="panel-title">All Cases (<span id="casesResultCount" class="tabular">${getFilteredCases().length}</span>)</div>
+          <div class="panel-subtitle">Create, open, edit, or delete forensic investigations</div>
         </div>
         <div class="filter-toolbar">
           <select class="select" style="width:145px;" aria-label="Filter by status" onchange="setCasesFilter('status', this.value)">
@@ -1197,7 +1134,7 @@ function renderCasesTab() {
             type="search"
             class="input"
             style="width:210px;"
-            aria-label="Search incidents"
+            aria-label="Search cases"
             placeholder="Search case #, title, lead…"
             value="${esc(state.casesSearch)}"
             oninput="onCasesSearch(this.value)"
@@ -1211,12 +1148,12 @@ function renderCasesTab() {
           <thead>
             <tr>
               ${renderSortTh('cases', 'case_number', 'Case #')}
-              <th>Incident Title &amp; Lead</th>
+              <th>Incident &amp; Lead</th>
               ${renderSortTh('cases', 'severity', 'Severity')}
               ${renderSortTh('cases', 'status', 'Status')}
               ${renderSortTh('cases', 'evidence_count', 'Evidence')}
               ${renderSortTh('cases', 'detection_count', 'Telemetry')}
-              <th>Action</th>
+              <th>Actions</th>
             </tr>
           </thead>
           <tbody id="casesTableBody">${renderCasesRowsHtml()}</tbody>
@@ -1249,38 +1186,40 @@ async function selectCaseFromQueue(caseId) {
 }
 
 function openNewCaseModal() {
-  const modalHtml = `
-    <div style="display:flex;flex-direction:column;gap:12px;">
+  openModal(
+    'Create New Case',
+    `
+    <div style="display:flex;flex-direction:column;gap:14px;">
       <div>
         <label class="field-label" for="modalCaseTitle">Case Title</label>
-        <input id="modalCaseTitle" class="input" placeholder="e.g. Operation Silent Beacon — Endpoint Intrusion…" value="Operation Silent Beacon — Endpoint Intrusion" />
+        <input id="modalCaseTitle" class="input" placeholder="e.g. Compromised Finance Workstation…" />
       </div>
       <div>
-        <label class="field-label" for="modalCaseDesc">Incident Scope &amp; Background</label>
-        <textarea id="modalCaseDesc" class="textarea" rows="4" placeholder="Describe initial alert, hostnames, impacted scope…">Forensic triage of compromised server following anomalous outbound TLS beacon alert.</textarea>
+        <label class="field-label" for="modalCaseDesc">Scope &amp; Description</label>
+        <textarea id="modalCaseDesc" class="textarea" rows="3" placeholder="Describe the alert, affected hostnames, and investigation goals…"></textarea>
       </div>
-      <div class="grid-2" style="gap:10px;">
+      <div class="grid-2" style="gap:12px;">
         <div>
           <label class="field-label" for="modalCaseLead">Lead Investigator</label>
-          <input id="modalCaseLead" class="input" value="${esc(state.currentUser?.full_name || 'Mohamed Lefi')}" />
+          <input id="modalCaseLead" class="input" value="${esc(state.currentUser?.full_name || 'Med')}" />
         </div>
         <div>
-          <label class="field-label" for="modalCaseSev">Severity Level</label>
+          <label class="field-label" for="modalCaseSev">Severity</label>
           <select id="modalCaseSev" class="select">
             <option value="CRITICAL">CRITICAL</option>
-            <option value="HIGH">HIGH</option>
+            <option value="HIGH" selected>HIGH</option>
             <option value="MEDIUM">MEDIUM</option>
             <option value="LOW">LOW</option>
           </select>
         </div>
       </div>
-      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
         <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
-        <button type="button" id="createCaseSubmitBtn" class="btn btn-primary" onclick="createCaseFromModal()">Initialize Forensic Case</button>
+        <button type="button" id="createCaseSubmitBtn" class="btn btn-primary" onclick="createCaseFromModal()">Create Case</button>
       </div>
     </div>
-  `;
-  openModal('Create New Forensic Investigation Case', modalHtml);
+    `
+  );
 }
 
 async function createCaseFromModal() {
@@ -1290,7 +1229,7 @@ async function createCaseFromModal() {
   const severity = document.getElementById('modalCaseSev')?.value || 'HIGH';
   const btn = document.getElementById('createCaseSubmitBtn');
   if (!title) {
-    showToast('Case title is required');
+    showToast('Please enter a case title');
     return;
   }
   if (btn) btn.disabled = true;
@@ -1300,13 +1239,15 @@ async function createCaseFromModal() {
       body: JSON.stringify({
         title,
         description,
-        assigned_investigator: assigned_investigator || state.currentUser?.full_name || 'Mohamed Lefi',
+        assigned_investigator: assigned_investigator || state.currentUser?.full_name || 'Med',
         severity,
-        tags: ['DFIR', 'SOC', 'IncidentResponse'],
+        tags: ['DFIR', 'IncidentResponse'],
       }),
     });
     closeModal();
     state.activeCaseId = res.case.id;
+    state.currentTab = 'dashboard';
+    updateNavActiveState();
     syncUrlState();
     await loadActiveCaseBundle(state.activeCaseId);
     showToast(`Created case ${res.case.case_number}`);
@@ -1317,8 +1258,121 @@ async function createCaseFromModal() {
   }
 }
 
+function openEditCaseModal(caseId) {
+  const c = state.cases.find((x) => x.id === caseId) || state.activeCaseData;
+  if (!c) return;
+  openModal(
+    `Edit Case ${c.case_number}`,
+    `
+    <div style="display:flex;flex-direction:column;gap:14px;">
+      <div>
+        <label class="field-label" for="editCaseTitle">Case Title</label>
+        <input id="editCaseTitle" class="input" value="${esc(c.title)}" />
+      </div>
+      <div>
+        <label class="field-label" for="editCaseDesc">Description</label>
+        <textarea id="editCaseDesc" class="textarea" rows="3">${esc(c.description || '')}</textarea>
+      </div>
+      <div class="grid-2" style="gap:12px;">
+        <div>
+          <label class="field-label" for="editCaseLead">Lead Investigator</label>
+          <input id="editCaseLead" class="input" value="${esc(c.assigned_investigator)}" />
+        </div>
+        <div>
+          <label class="field-label" for="editCaseSev">Severity</label>
+          <select id="editCaseSev" class="select">
+            ${['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
+              .map((sv) => `<option value="${sv}" ${c.severity === sv ? 'selected' : ''}>${sv}</option>`)
+              .join('')}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="field-label" for="editCaseStatus">Status</label>
+        <select id="editCaseStatus" class="select">
+          ${['OPEN', 'IN_PROGRESS', 'CONTAINED', 'CLOSED']
+            .map((st) => `<option value="${st}" ${c.status === st ? 'selected' : ''}>${st}</option>`)
+            .join('')}
+        </select>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+        <button type="button" id="saveEditCaseBtn" class="btn btn-primary" onclick="saveEditedCase('${esc(c.id)}')">Save Changes</button>
+      </div>
+    </div>
+    `
+  );
+}
+
+async function saveEditedCase(caseId) {
+  const title = document.getElementById('editCaseTitle')?.value.trim();
+  const description = document.getElementById('editCaseDesc')?.value.trim();
+  const assigned_investigator = document.getElementById('editCaseLead')?.value.trim();
+  const severity = document.getElementById('editCaseSev')?.value;
+  const status = document.getElementById('editCaseStatus')?.value;
+  const btn = document.getElementById('saveEditCaseBtn');
+  if (!title) {
+    showToast('Title cannot be empty');
+    return;
+  }
+  if (btn) btn.disabled = true;
+  try {
+    await apiFetch(`/api/v1/cases/${caseId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ title, description, assigned_investigator, severity, status }),
+    });
+    closeModal();
+    showToast('Case updated');
+    if (caseId === state.activeCaseId) {
+      await loadActiveCaseBundle(caseId);
+    } else {
+      const casesRes = await apiFetch('/api/v1/cases');
+      state.cases = casesRes.cases || [];
+      renderCaseSelector();
+      renderCurrentTab();
+    }
+  } catch (err) {
+    showToast('Update failed: ' + err.message);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function confirmDeleteCase(caseId) {
+  const c = state.cases.find((x) => x.id === caseId) || state.activeCaseData;
+  const label = c ? `${c.case_number} (${c.title})` : caseId;
+  openConfirmModal({
+    title: 'Delete Investigation Case',
+    message: `Delete case "${label}"? This removes the case and its extracted artifacts, timeline, and detections from the workspace while logging the deletion in the immutable audit chain.`,
+    confirmLabel: 'Delete Case',
+    onConfirmFn: async () => {
+      await apiFetch(`/api/v1/cases/${caseId}`, { method: 'DELETE' });
+      const casesRes = await apiFetch('/api/v1/cases');
+      state.cases = casesRes.cases || [];
+      if (state.activeCaseId === caseId) {
+        state.activeCaseId = state.cases.length ? state.cases[0].id : null;
+        state.activeCaseData = null;
+        state.evidence = [];
+        state.artifacts = [];
+        state.memoryFindings = [];
+        state.detections = [];
+        state.timelineData = null;
+      }
+      renderCaseSelector();
+      syncUrlState();
+      if (state.activeCaseId) {
+        await loadActiveCaseBundle(state.activeCaseId);
+      } else {
+        updateTopbarAndCounts();
+        renderCurrentTab();
+      }
+      showToast(`Deleted case ${c?.case_number || ''}`);
+    },
+  });
+}
+
 /* ==========================================================================
-   2. EVIDENCE VAULT & CUSTODY
+   3. EVIDENCE VAULT (DRAG & DROP + DELETE)
    ========================================================================== */
 function renderEvidenceTab() {
   const sortedEv = sortItems(state.evidence, 'evidence', {
@@ -1334,84 +1388,97 @@ function renderEvidenceTab() {
       (ev) => `
       <tr>
         <td>
-          <div style="font-weight:600;color:var(--text-primary);">${esc(ev.filename)}</div>
-          <div style="font-size:11px;color:var(--text-muted);">Host: <code>${esc(ev.source_host)}</code> &bull; Acquired by ${esc(ev.acquired_by)}</div>
+          <div style="font-weight:600;">${esc(ev.filename)}</div>
+          <div style="font-size:12px;color:var(--text-muted);">Host: <code>${esc(ev.source_host)}</code> &bull; By ${esc(ev.acquired_by)}</div>
         </td>
-        <td><span class="badge badge-case">${esc(ev.evidence_type)}</span></td>
-        <td class="mono tabular" style="font-size:11px;">
-          <div><strong style="color:var(--text-secondary);">SHA256:</strong> ${esc(ev.sha256)}</div>
-          <div style="color:var(--text-muted);"><strong>MD5:</strong> ${esc(ev.md5)} &bull; <strong>SHA1:</strong> ${esc(ev.sha1.slice(0, 16))}…</div>
-        </td>
+        <td style="color:var(--text-secondary);">${esc(ev.evidence_type)}</td>
         <td class="mono tabular" style="font-size:11.5px;">
-          <div>${formatNumber(ev.size_bytes)} B</div>
-          <div style="color:var(--text-muted);font-size:10.5px;">Entropy: ${ev.metadata?.shannon_entropy ?? 'N/A'}</div>
+          <div>SHA256: ${esc(ev.sha256.slice(0, 14))}…</div>
+          <div style="color:var(--text-muted);">MD5: ${esc(ev.md5.slice(0, 14))}…</div>
         </td>
-        <td><span class="badge badge-verified">${ev.is_encrypted ? 'AES-Fernet' : 'Unencrypted'}</span></td>
+        <td class="mono tabular" style="font-size:12px;">
+          <div>${formatBytes(ev.size_bytes)}</div>
+          <div style="color:var(--text-muted);font-size:11px;">Entropy: ${ev.metadata?.shannon_entropy ?? 'N/A'}</div>
+        </td>
         <td><span class="badge ${ev.integrity_status === 'VERIFIED' ? 'badge-verified' : 'badge-critical'}">${esc(ev.integrity_status)}</span></td>
         <td>
-          <div style="display:flex;gap:4px;">
+          <div style="display:flex;align-items:center;gap:6px;">
             <button type="button" class="btn btn-secondary btn-sm" onclick="verifySingleEvidence('${esc(ev.id)}')">Verify</button>
             <button type="button" class="btn btn-secondary btn-sm" onclick="reanalyzeSingleEvidence('${esc(ev.id)}')">Re-Extract</button>
+            <button type="button" class="icon-btn icon-btn--danger" onclick="confirmDeleteEvidence('${esc(ev.id)}')" aria-label="Remove evidence ${esc(ev.filename)}" title="Remove evidence">
+              ${trashSvg()}
+            </button>
           </div>
         </td>
       </tr>`
     )
     .join('');
 
+  const fileLabel = state.pendingUploadFile
+    ? `${state.pendingUploadFile.name} (${formatBytes(state.pendingUploadFile.size)})`
+    : 'Drop a forensic file here, or click to browse';
+
   return `
-    <div class="grid-2" style="margin-bottom:16px;">
+    <div class="grid-2" style="margin-bottom:20px;">
       <div class="panel-card" style="margin-bottom:0;">
         <div class="panel-header">
-          <div class="panel-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Acquire &amp; Seal Evidence</span>
-          </div>
+          <div class="panel-title">Upload &amp; Seal Evidence</div>
         </div>
-        <p style="color:var(--text-secondary);font-size:12.5px;margin:0 0 12px;">
-          Ingest disk images, NTFS <code>$MFT</code> records, Browser SQLite databases, Prefetch <code>.pf</code>, Memory dumps, or PCAP captures. Automatic SHA-256 hashing and AES-Fernet sealing.
-        </p>
-        <div class="grid-2" style="gap:8px;margin-bottom:8px;">
-          <input type="file" id="evidenceFileInput" class="input" aria-label="Select evidence file" style="padding:4px 8px;" />
+        <div
+          id="evidenceDropzone"
+          class="dropzone"
+          tabindex="0"
+          role="button"
+          aria-label="Select or drop evidence file"
+          onclick="document.getElementById('evidenceFileInput')?.click()"
+          onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();document.getElementById('evidenceFileInput')?.click();}"
+          ondragover="onEvidenceDragOver(event)"
+          ondragleave="onEvidenceDragLeave(event)"
+          ondrop="onEvidenceDrop(event)"
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent-blue)" stroke-width="1.8" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <div class="dropzone-title" id="dropzoneFileLabel">${esc(fileLabel)}</div>
+          <div class="dropzone-sub">Supports $MFT, Chrome/Firefox SQLite, .pf Prefetch, .dmp, .pcap, or JSON</div>
+          <input type="file" id="evidenceFileInput" style="display:none;" onchange="onEvidenceFileSelected(this.files[0])" />
+        </div>
+        <div class="grid-2" style="gap:10px;margin-bottom:10px;">
           <select id="evidenceTypeSelect" class="select" aria-label="Evidence format">
-            <option value="auto">Auto-Detect Type</option>
-            <option value="disk_image">Disk Image / NTFS $MFT</option>
+            <option value="auto">Auto-Detect Format</option>
+            <option value="disk_image">Disk / NTFS $MFT</option>
             <option value="memory_dump">Memory Dump (.dmp / .raw)</option>
-            <option value="browser_profile">Browser Profile (SQLite)</option>
-            <option value="log_file">Windows Logs / Registry / Prefetch</option>
+            <option value="browser_profile">Browser SQLite</option>
+            <option value="log_file">Windows Logs / Prefetch</option>
             <option value="network_capture">Network Capture (.pcap)</option>
             <option value="individual_file">Individual Binary</option>
           </select>
+          <input id="evidenceHostInput" class="input" value="WS-FINANCE-04" aria-label="Source hostname" placeholder="Source hostname…" />
         </div>
-        <div style="display:flex;gap:8px;">
-          <input id="evidenceHostInput" class="input" value="WS-FINANCE-04" aria-label="Origin hostname" placeholder="Origin hostname…" />
-          <button type="button" id="uploadEvidenceBtn" class="btn btn-primary" onclick="uploadEvidenceFile()">Acquire &amp; Seal</button>
-        </div>
+        <button type="button" id="uploadEvidenceBtn" class="btn btn-primary" style="width:100%;" onclick="uploadEvidenceFile()">Acquire &amp; Seal in Vault</button>
       </div>
 
       <div class="panel-card" style="margin-bottom:0;">
         <div class="panel-header">
-          <div class="panel-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            <span>Forensic Evidence Injector &amp; Verification</span>
-          </div>
+          <div class="panel-title">Quick Test Samples &amp; Verification</div>
         </div>
-        <p style="color:var(--text-secondary);font-size:12.5px;margin:0 0 12px;">
-          Simulate multi-host lateral artifacts or secondary endpoint extractions to test live cross-evidence correlation across the kill chain.
+        <p style="color:var(--text-secondary);font-size:13px;margin:0 0 14px;">
+          Ingest realistic test evidence to evaluate timeline correlation, or verify all sealed hashes against the vault.
         </p>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="ingestSyntheticSample('ext4_fat32')">+ Ingest EXT4 &amp; FAT32 Volume</button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="ingestSyntheticSample('firefox_history')">+ Ingest Edge &amp; Firefox Profile</button>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="verifyAllCaseEvidence()">Verify All Vault Hashes</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+          <button type="button" class="btn btn-secondary btn-sm" onclick="ingestSyntheticSample('ext4_fat32')">+ EXT4 &amp; FAT32 Sample</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="ingestSyntheticSample('firefox_history')">+ Firefox &amp; Edge Sample</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="verifyAllCaseEvidence()">Verify All Hashes</button>
         </div>
-        <div id="integrityVerificationOutput" style="margin-top:10px;"></div>
+        <div id="integrityVerificationOutput"></div>
       </div>
     </div>
 
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">Cryptographic Chain-of-Custody Ledger (<span class="tabular">${state.evidence.length}</span> items)</div>
-          <div class="panel-subtitle">ISO/IEC 27037 compliant forensic acquisition log with mathematical hash-chain verification</div>
+          <div class="panel-title">Evidence Chain-of-Custody (<span class="tabular">${state.evidence.length}</span>)</div>
+          <div class="panel-subtitle">All files are hashed (SHA-256) and encrypted with AES-Fernet upon ingestion</div>
         </div>
       </div>
       ${
@@ -1420,11 +1487,10 @@ function renderEvidenceTab() {
               <table class="forensic-table">
                 <thead>
                   <tr>
-                    ${renderSortTh('evidence', 'filename', 'Target & Origin')}
+                    ${renderSortTh('evidence', 'filename', 'File & Host')}
                     ${renderSortTh('evidence', 'evidence_type', 'Format')}
-                    <th>Cryptographic Hashes</th>
+                    <th>Hashes</th>
                     ${renderSortTh('evidence', 'size_bytes', 'Size & Entropy')}
-                    <th>Vault Storage</th>
                     ${renderSortTh('evidence', 'integrity_status', 'Integrity')}
                     <th>Actions</th>
                   </tr>
@@ -1433,44 +1499,65 @@ function renderEvidenceTab() {
               </table>
             </div>`
           : renderEmptyState(
-              'Evidence Vault is Empty',
-              'Upload a forensic artifact above or inject a multi-host sample to start chain-of-custody tracking.'
+              'No Evidence in This Case',
+              'Drag and drop an evidence file above or ingest a test sample to begin analysis.'
             )
       }
     </div>
   `;
 }
 
+function onEvidenceDragOver(e) {
+  e.preventDefault();
+  document.getElementById('evidenceDropzone')?.classList.add('is-dragover');
+}
+
+function onEvidenceDragLeave() {
+  document.getElementById('evidenceDropzone')?.classList.remove('is-dragover');
+}
+
+function onEvidenceDrop(e) {
+  e.preventDefault();
+  onEvidenceDragLeave();
+  const file = e.dataTransfer?.files?.[0];
+  if (file) onEvidenceFileSelected(file);
+}
+
+function onEvidenceFileSelected(file) {
+  if (!file) return;
+  state.pendingUploadFile = file;
+  const lbl = document.getElementById('dropzoneFileLabel');
+  if (lbl) lbl.textContent = `${file.name} (${formatBytes(file.size)})`;
+}
+
 async function uploadEvidenceFile() {
   const fileInput = document.getElementById('evidenceFileInput');
+  const file = state.pendingUploadFile || fileInput?.files?.[0];
   const btn = document.getElementById('uploadEvidenceBtn');
-  if (!fileInput?.files || fileInput.files.length === 0) {
-    showToast('Select an evidence file first');
+  if (!file) {
+    showToast('Select or drop an evidence file first');
     return;
   }
   const fd = new FormData();
-  fd.append('file', fileInput.files[0]);
+  fd.append('file', file);
   fd.append('evidence_type', document.getElementById('evidenceTypeSelect').value);
   fd.append('source_host', document.getElementById('evidenceHostInput').value || 'WS-FINANCE-04');
 
   if (btn) {
     btn.disabled = true;
-    btn.textContent = 'Sealing…';
+    btn.textContent = 'Sealing & Analyzing…';
   }
-  showToast('Hashing, encrypting, and running forensic extractors…');
   try {
-    await apiFetch(`/api/v1/cases/${state.activeCaseId}/evidence`, {
-      method: 'POST',
-      body: fd,
-    });
-    showToast('Evidence acquired, sealed in vault, and correlated');
+    await apiFetch(`/api/v1/cases/${state.activeCaseId}/evidence`, { method: 'POST', body: fd });
+    state.pendingUploadFile = null;
+    showToast('Evidence acquired, sealed in vault, and analyzed');
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
-    showToast('Evidence ingestion failed: ' + err.message);
+    showToast('Ingestion failed: ' + err.message);
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = 'Acquire & Seal';
+      btn.textContent = 'Acquire & Seal in Vault';
     }
   }
 }
@@ -1494,7 +1581,7 @@ async function ingestSyntheticSample(kind) {
             is_hidden: true,
             timestomped: false,
             timestamp: '2026-08-04T14:22:38Z',
-            summary: 'EXT4 hidden deleted ELF pivot binary /tmp/.X11-unix/.nightfall_pivot_tunnel recovered from journal',
+            summary: 'EXT4 hidden deleted ELF pivot binary recovered from journal',
             mitre_tactic: 'Defense Evasion',
             mitre_technique: 'T1564.001',
             severity: 'CRITICAL',
@@ -1508,7 +1595,7 @@ async function ingestSyntheticSample(kind) {
             is_hidden: false,
             timestomped: false,
             timestamp: '2026-08-04T14:19:10Z',
-            summary: 'FAT32 deleted archive (0xE5 directory entry marker) recovered from USB volume E:\\',
+            summary: 'FAT32 deleted archive recovered from USB volume E:\\',
             mitre_tactic: 'Exfiltration',
             mitre_technique: 'T1052.001',
             severity: 'HIGH',
@@ -1529,7 +1616,7 @@ async function ingestSyntheticSample(kind) {
             url: 'https://exfil-vault-sync.io/drop/nightfall-batch',
             title: 'Encrypted Exfiltration Drop Portal',
             timestamp: '2026-08-04T14:22:55Z',
-            summary: 'Mozilla Firefox visit to known exfiltration portal exfil-vault-sync.io',
+            summary: 'Mozilla Firefox visit to exfiltration portal exfil-vault-sync.io',
             mitre_tactic: 'Exfiltration',
             mitre_technique: 'T1048',
             is_suspicious: true,
@@ -1541,7 +1628,7 @@ async function ingestSyntheticSample(kind) {
             url: 'https://cdn-update-telemetry.com/rclone_win64.exe',
             target_path: 'C:\\Users\\j.miller\\AppData\\Local\\Temp\\svchost_sync.exe',
             timestamp: '2026-08-04T14:22:49Z',
-            summary: 'Microsoft Edge background download of renamed exfiltration binary svchost_sync.exe',
+            summary: 'Microsoft Edge download of renamed exfiltration binary svchost_sync.exe',
             mitre_tactic: 'Command and Control',
             mitre_technique: 'T1105',
             is_suspicious: true,
@@ -1556,7 +1643,7 @@ async function ingestSyntheticSample(kind) {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    showToast(`Ingested sample ${payload.filename}`);
+    showToast(`Ingested ${payload.filename}`);
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
     showToast('Sample ingestion failed: ' + err.message);
@@ -1566,7 +1653,7 @@ async function ingestSyntheticSample(kind) {
 async function verifySingleEvidence(evidenceId) {
   try {
     const res = await apiFetch(`/api/v1/evidence/${evidenceId}/verify`, { method: 'POST' });
-    showToast(`Integrity ${res.integrity_status}: SHA-256 and AES-Fernet Vault copy verified intact`);
+    showToast(`Integrity ${res.integrity_status}: SHA-256 verified`);
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
     showToast('Verification failed: ' + err.message);
@@ -1576,11 +1663,25 @@ async function verifySingleEvidence(evidenceId) {
 async function reanalyzeSingleEvidence(evidenceId) {
   try {
     await apiFetch(`/api/v1/evidence/${evidenceId}/reanalyze`, { method: 'POST' });
-    showToast('Evidence re-extracted and timeline reconstructed');
+    showToast('Evidence re-extracted');
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
     showToast('Re-extraction failed: ' + err.message);
   }
+}
+
+function confirmDeleteEvidence(evidenceId) {
+  const ev = state.evidence.find((e) => e.id === evidenceId);
+  openConfirmModal({
+    title: 'Remove Evidence from Case',
+    message: `Remove "${ev?.filename || evidenceId}" from this case? Its derived artifacts and timeline events will be removed, and an EVIDENCE_DELETED entry will be written to the audit chain (sealed vault bytes remain immutable).`,
+    confirmLabel: 'Remove Evidence',
+    onConfirmFn: async () => {
+      await apiFetch(`/api/v1/evidence/${evidenceId}`, { method: 'DELETE' });
+      showToast(`Removed ${ev?.filename || 'evidence'}`);
+      await loadActiveCaseBundle(state.activeCaseId);
+    },
+  });
 }
 
 async function verifyAllCaseEvidence() {
@@ -1595,29 +1696,25 @@ async function verifyAllCaseEvidence() {
     const auditRes = await apiFetch(`/api/v1/audit?case_id=${state.activeCaseId}`);
     state.auditData = auditRes;
     updateTopbarAndCounts();
-    showToast(`Verified ${results.length}/${results.length} evidence items & audit chain head hash`);
+    showToast(`Verified ${results.length}/${results.length} evidence items & audit chain`);
     const outBox = document.getElementById('integrityVerificationOutput');
     if (outBox) {
-      outBox.innerHTML = `<span class="badge badge-verified" style="padding:4px 8px;">All ${results.length} items &amp; audit chain (${esc(auditRes.verification.head_hash.slice(0, 16))}…) verified</span>`;
+      outBox.innerHTML = `<span class="badge badge-verified">All ${results.length} items &amp; chain (${esc(auditRes.verification.head_hash.slice(0, 14))}…) verified</span>`;
     }
   } catch (err) {
-    showToast('Batch verification failed: ' + err.message);
+    showToast('Verification failed: ' + err.message);
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
 /* ==========================================================================
-   3. ARTIFACTS EXPLORER
+   4. ARTIFACTS EXPLORER
    ========================================================================== */
 function getFilteredArtifacts() {
   return state.artifacts.filter((a) => {
-    if (state.artifactFilterModule !== 'all' && a.module !== state.artifactFilterModule) {
-      return false;
-    }
-    if (state.artifactSuspiciousOnly && !a.is_suspicious) {
-      return false;
-    }
+    if (state.artifactFilterModule !== 'all' && a.module !== state.artifactFilterModule) return false;
+    if (state.artifactSuspiciousOnly && !a.is_suspicious) return false;
     if (state.artifactSearch) {
       const q = state.artifactSearch.toLowerCase();
       const blob = `${a.title} ${a.summary} ${a.category} ${a.mitre_technique || ''} ${JSON.stringify(a.attributes)}`.toLowerCase();
@@ -1627,66 +1724,239 @@ function getFilteredArtifacts() {
   });
 }
 
+function getArtifactsColCount() {
+  const mod = state.artifactFilterModule;
+  if (mod === 'filesystem' || mod === 'browser' || mod === 'network') return 6;
+  return 5;
+}
+
+function getArtifactsHeadersHtml() {
+  const mod = state.artifactFilterModule;
+  if (mod === 'filesystem') {
+    return `
+      <tr>
+        <th>Timestamp (UTC)</th>
+        <th>File / Path</th>
+        <th>Size</th>
+        <th>Forensic Flags</th>
+        <th>Severity</th>
+        <th>MITRE &amp; Details</th>
+      </tr>`;
+  }
+  if (mod === 'browser') {
+    return `
+      <tr>
+        <th>Timestamp (UTC)</th>
+        <th>Browser</th>
+        <th>Activity</th>
+        <th>URL &amp; Target Path</th>
+        <th>Severity</th>
+        <th>MITRE</th>
+      </tr>`;
+  }
+  if (mod === 'windows') {
+    return `
+      <tr>
+        <th>Timestamp (UTC)</th>
+        <th>Artifact Source</th>
+        <th>Process / Key / Event</th>
+        <th>Severity</th>
+        <th>MITRE</th>
+      </tr>`;
+  }
+  if (mod === 'network') {
+    return `
+      <tr>
+        <th>Timestamp (UTC)</th>
+        <th>Protocol</th>
+        <th>Source &rarr; Destination</th>
+        <th>Size &amp; Payload</th>
+        <th>Severity</th>
+        <th>MITRE</th>
+      </tr>`;
+  }
+  return `
+    <tr>
+      <th>Timestamp (UTC)</th>
+      <th>Category</th>
+      <th>Severity</th>
+      <th>MITRE</th>
+      <th>Artifact Details</th>
+    </tr>`;
+}
+
+function renderArtifactDetailsToggle(attrs) {
+  return `
+    <details style="margin-top:6px;">
+      <summary style="cursor:pointer;font-size:12px;color:var(--accent-blue);">View Technical Attributes</summary>
+      <pre class="code-block" style="margin-top:8px;max-height:180px;">${esc(JSON.stringify(attrs, null, 2))}</pre>
+    </details>`;
+}
+
 function renderArtifactRowsHtml() {
   const filtered = getFilteredArtifacts();
+  const cols = getArtifactsColCount();
   if (!filtered.length) {
-    return '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:24px;">No matching artifacts found. Adjust module filter or search query.</td></tr>';
+    return `<tr><td colspan="${cols}" style="text-align:center;color:var(--text-muted);padding:28px;">No matching artifacts found.</td></tr>`;
   }
-  return filtered
-    .map(
-      (a) => `
-      <tr>
-        <td class="mono tabular" style="white-space:nowrap;font-size:11px;color:var(--text-muted);">${esc(a.timestamp || a.created_at)}</td>
-        <td><span class="badge badge-case">${esc(a.category)}</span></td>
-        <td>${severityBadge(a.severity)}</td>
-        <td>${a.mitre_technique ? `<span class="badge badge-mitre">${esc(a.mitre_technique)}</span>` : '<span style="color:var(--text-muted);">&mdash;</span>'}</td>
-        <td>
-          <div style="font-weight:600;color:var(--text-primary);">${esc(a.title)}</div>
-          <div style="color:var(--text-secondary);font-size:12px;margin-top:2px;">${esc(a.summary)}</div>
-          <details style="margin-top:4px;">
-            <summary style="cursor:pointer;font-size:11px;color:var(--accent-blue);">Inspect Technical Attributes</summary>
-            <pre class="code-block" style="margin-top:6px;max-height:160px;">${esc(JSON.stringify(a.attributes, null, 2))}</pre>
-          </details>
-        </td>
-      </tr>`
-    )
+  const visible = state.artifactShowAll ? filtered : filtered.slice(0, 25);
+  const mod = state.artifactFilterModule;
+
+  return visible
+    .map((a) => {
+      const attrs = a.attributes || {};
+      const ts = esc(a.timestamp || a.created_at);
+      const mitre = a.mitre_technique ? `<span class="mono-pill">${esc(a.mitre_technique)}</span>` : '—';
+
+      if (mod === 'filesystem') {
+        const flags = [];
+        if (attrs.is_deleted) flags.push('<span class="badge badge-critical">DELETED</span>');
+        if (attrs.timestomped) flags.push('<span class="badge badge-high">TIMESTOMPED</span>');
+        if (attrs.is_hidden) flags.push('<span class="badge badge-medium">HIDDEN</span>');
+        if (Array.isArray(attrs.alternate_data_streams) && attrs.alternate_data_streams.length) {
+          flags.push(`<span class="badge badge-mitre">ADS: ${esc(attrs.alternate_data_streams.join(', '))}</span>`);
+        }
+        const fileName = attrs.path || attrs.filename || a.title;
+        return `
+          <tr>
+            <td class="mono tabular" style="white-space:nowrap;font-size:12px;color:var(--text-muted);">${ts}</td>
+            <td>
+              <div class="mono" style="font-weight:600;">${esc(fileName)}</div>
+              <div style="font-size:12px;color:var(--text-muted);">${esc(attrs.filesystem || a.category)}</div>
+              ${renderArtifactDetailsToggle(attrs)}
+            </td>
+            <td class="mono tabular" style="white-space:nowrap;">${attrs.size_bytes != null ? formatBytes(attrs.size_bytes) : '—'}</td>
+            <td><div style="display:flex;gap:4px;flex-wrap:wrap;">${flags.join('') || '<span style="color:var(--text-muted);">Normal</span>'}</div></td>
+            <td>${severityBadge(a.severity)}</td>
+            <td>${mitre}</td>
+          </tr>`;
+      }
+
+      if (mod === 'browser') {
+        const url = attrs.url || attrs.source_url || '';
+        const target = attrs.target_path || attrs.page_title || a.title;
+        const act = a.artifact_type === 'browser_download' || attrs.artifact_type === 'download' ? 'Download' : 'Visit';
+        return `
+          <tr>
+            <td class="mono tabular" style="white-space:nowrap;font-size:12px;color:var(--text-muted);">${ts}</td>
+            <td style="font-weight:600;">${esc(attrs.browser || a.category)}</td>
+            <td><span class="mono-pill">${esc(act)}</span></td>
+            <td>
+              <div style="font-weight:600;">${esc(target)}</div>
+              ${url ? `<div class="mono" style="font-size:12px;color:var(--accent-blue);word-break:break-all;">${esc(url)}</div>` : ''}
+              ${renderArtifactDetailsToggle(attrs)}
+            </td>
+            <td>${severityBadge(a.severity)}</td>
+            <td>${mitre}</td>
+          </tr>`;
+      }
+
+      if (mod === 'windows') {
+        const primary =
+          attrs.executable_name ||
+          attrs.process_name ||
+          attrs.key_path ||
+          attrs.task_name ||
+          attrs.program_name ||
+          attrs.device_name ||
+          a.title;
+        const sub =
+          attrs.command_line ||
+          attrs.action_command ||
+          attrs.value_data ||
+          (attrs.run_count != null ? `Run count: ${attrs.run_count} • Hash: ${attrs.prefetch_hash || ''}` : a.summary);
+        const eventTag = attrs.event_id ? `Event ${attrs.event_id}` : a.category;
+        return `
+          <tr>
+            <td class="mono tabular" style="white-space:nowrap;font-size:12px;color:var(--text-muted);">${ts}</td>
+            <td><span class="mono-pill">${esc(eventTag)}</span></td>
+            <td>
+              <div style="font-weight:600;">${esc(primary)}</div>
+              <div class="mono" style="font-size:12px;color:var(--text-secondary);word-break:break-word;margin-top:2px;">${esc(sub)}</div>
+              ${renderArtifactDetailsToggle(attrs)}
+            </td>
+            <td>${severityBadge(a.severity)}</td>
+            <td>${mitre}</td>
+          </tr>`;
+      }
+
+      if (mod === 'network') {
+        const src = attrs.src_ip ? `${attrs.src_ip}${attrs.src_port ? ':' + attrs.src_port : ''}` : '—';
+        const dst = attrs.dst_ip ? `${attrs.dst_ip}${attrs.dst_port ? ':' + attrs.dst_port : ''}` : '—';
+        const payload = String(attrs.payload_preview || a.summary || '').replace(/[^\x20-\x7E]+/g, ' ').trim();
+        return `
+          <tr>
+            <td class="mono tabular" style="white-space:nowrap;font-size:12px;color:var(--text-muted);">${ts}</td>
+            <td><span class="mono-pill">${esc(attrs.protocol || 'TCP')}</span></td>
+            <td class="mono tabular" style="white-space:nowrap;font-weight:600;">${esc(src)} &rarr; ${esc(dst)}</td>
+            <td>
+              <div class="mono tabular" style="font-size:12px;color:var(--text-muted);">${attrs.length != null ? `${attrs.length} bytes` : ''}</div>
+              <div class="mono" style="font-size:12px;color:var(--text-secondary);word-break:break-word;">${esc(payload.slice(0, 120))}</div>
+              ${renderArtifactDetailsToggle(attrs)}
+            </td>
+            <td>${severityBadge(a.severity)}</td>
+            <td>${mitre}</td>
+          </tr>`;
+      }
+
+      return `
+        <tr>
+          <td class="mono tabular" style="white-space:nowrap;font-size:12px;color:var(--text-muted);">${ts}</td>
+          <td style="color:var(--text-secondary);">${esc(a.category)}</td>
+          <td>${severityBadge(a.severity)}</td>
+          <td>${mitre}</td>
+          <td>
+            <div style="font-weight:600;">${esc(a.title)}</div>
+            <div style="color:var(--text-secondary);font-size:12.5px;margin-top:2px;">${esc(a.summary)}</div>
+            ${renderArtifactDetailsToggle(attrs)}
+          </td>
+        </tr>`;
+    })
     .join('');
 }
 
 function renderArtifactsTab() {
+  const counts = { filesystem: 0, browser: 0, windows: 0, memory: 0, network: 0 };
+  state.artifacts.forEach((a) => {
+    if (a.module in counts) counts[a.module] += 1;
+  });
+
   const modules = [
     ['all', `All (${state.artifacts.length})`],
-    ['filesystem', 'File System (NTFS $MFT / PE)'],
-    ['browser', 'Browser (Chrome / Edge / Firefox)'],
-    ['windows', 'Windows (Registry / Logs / Prefetch)'],
-    ['memory', 'Memory Artifacts'],
-    ['network', 'Network (PCAP)'],
+    ['filesystem', `File System (${counts.filesystem})`],
+    ['browser', `Browser (${counts.browser})`],
+    ['windows', `Windows (${counts.windows})`],
+    ['memory', `Memory (${counts.memory})`],
+    ['network', `Network (${counts.network})`],
   ];
 
-  const filteredCount = getFilteredArtifacts().length;
+  const filtered = getFilteredArtifacts();
+  const hasMore = !state.artifactShowAll && filtered.length > 25;
 
   return `
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-            <span>Forensic Artifacts Inspector (<span id="artifactsResultCount" class="tabular">${filteredCount}</span>)</span>
-          </div>
-          <div class="panel-subtitle">Extracted forensic traces classified across 5 analysis engines</div>
+          <div class="panel-title">Forensic Artifacts (<span id="artifactsResultCount" class="tabular">${filtered.length}</span>)</div>
+          <div class="panel-subtitle">Select an analyzer below for specialized File System, Browser, Windows, or Network views</div>
         </div>
         <div class="filter-toolbar">
-          <label style="font-size:11.5px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-secondary);">
+          ${
+            state.artifactFilterModule === 'memory'
+              ? '<button type="button" class="btn btn-secondary btn-sm" onclick="switchTab(\'memory\')">Open Memory Studio &rarr;</button>'
+              : ''
+          }
+          <label style="font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-secondary);">
             <input type="checkbox" ${state.artifactSuspiciousOnly ? 'checked' : ''} onchange="toggleArtifactSuspicious(this.checked)" />
-            Suspicious Indicators Only
+            Suspicious Only
           </label>
           <input
             type="search"
             id="artifactSearchInput"
             class="input"
-            style="width:240px;font-size:12px;"
+            style="width:240px;"
             aria-label="Search artifacts"
-            placeholder="Search filename, URL, hash, Event ID…"
+            placeholder="Search filename, URL, IP, hash…"
             value="${esc(state.artifactSearch)}"
             oninput="onArtifactSearch(this.value)"
           />
@@ -1706,29 +1976,39 @@ function renderArtifactsTab() {
 
       <div class="table-wrap">
         <table class="forensic-table">
-          <thead>
-            <tr>
-              <th>Timestamp (UTC)</th>
-              <th>Category</th>
-              <th>Severity</th>
-              <th>MITRE Technique</th>
-              <th>Artifact Title &amp; Technical Attributes</th>
-            </tr>
-          </thead>
+          <thead>${getArtifactsHeadersHtml()}</thead>
           <tbody id="artifactsTableBody">${renderArtifactRowsHtml()}</tbody>
         </table>
       </div>
+
+      ${
+        filtered.length > 25
+          ? `<div class="pagination-bar" id="artifactsPaginationBar">
+              <span>Showing ${hasMore ? 25 : filtered.length} of ${filtered.length} artifacts</span>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleArtifactsShowAll()">
+                ${hasMore ? 'Show All Artifacts' : 'Show First 25'}
+              </button>
+            </div>`
+          : ''
+      }
     </div>
   `;
 }
 
 function setArtifactModule(mod) {
   state.artifactFilterModule = mod;
+  state.artifactShowAll = false;
   renderCurrentTab();
 }
 
 function toggleArtifactSuspicious(checked) {
   state.artifactSuspiciousOnly = checked;
+  state.artifactShowAll = false;
+  renderCurrentTab();
+}
+
+function toggleArtifactsShowAll() {
+  state.artifactShowAll = !state.artifactShowAll;
   renderCurrentTab();
 }
 
@@ -1741,7 +2021,7 @@ function onArtifactSearch(val) {
 }
 
 /* ==========================================================================
-   4. MEMORY FORENSICS (Volatility 3 Integration)
+   5. MEMORY FORENSICS
    ========================================================================== */
 function renderMemoryTab() {
   const filtered = state.memoryFindings.filter((m) =>
@@ -1749,26 +2029,26 @@ function renderMemoryTab() {
   );
 
   const tabs = [
-    ['', `All Findings (${state.memoryFindings.length})`],
-    ['process_enumeration', 'Process Tree (pslist / pstree)'],
-    ['network_connection', 'Active Sockets (netscan)'],
-    ['loaded_module', 'Loaded DLLs (ldrmodules)'],
-    ['malware_indicator', 'RWX Injection (malfind)'],
+    ['', `All (${state.memoryFindings.length})`],
+    ['process_enumeration', 'Processes (pslist)'],
+    ['network_connection', 'Sockets (netscan)'],
+    ['loaded_module', 'DLLs (ldrmodules)'],
+    ['malware_indicator', 'Injections (malfind)'],
   ];
 
   const rows = filtered
     .map(
       (m) => `
       <tr>
-        <td><span class="badge badge-case">${esc(m.plugin_name)}</span></td>
-        <td class="mono tabular" style="font-size:11.5px;">${m.pid !== null ? `PID ${m.pid}` : '&mdash;'}${m.ppid ? ` <span style="color:var(--text-muted);">(PPID ${m.ppid})</span>` : ''}</td>
-        <td><strong style="color:var(--text-primary);">${esc(m.process_name || 'System')}</strong></td>
+        <td><span class="mono-pill">${esc(m.plugin_name)}</span></td>
+        <td class="mono tabular">${m.pid !== null ? `PID ${m.pid}` : '—'}${m.ppid ? ` <span style="color:var(--text-muted);">(PPID ${m.ppid})</span>` : ''}</td>
+        <td><strong>${esc(m.process_name || 'System')}</strong></td>
         <td>${severityBadge(m.severity)}</td>
         <td>
-          <div style="color:var(--text-secondary);font-size:12px;">${esc(m.summary)}</div>
-          <details style="margin-top:4px;">
-            <summary style="cursor:pointer;font-size:11px;color:var(--accent-blue);">Inspect Memory VAD / Protection Details</summary>
-            <pre class="code-block" style="margin-top:6px;max-height:160px;">${esc(JSON.stringify(m.details, null, 2))}</pre>
+          <div style="color:var(--text-secondary);font-size:13px;">${esc(m.summary)}</div>
+          <details style="margin-top:6px;">
+            <summary style="cursor:pointer;font-size:12px;color:var(--accent-blue);">Inspect Memory Details</summary>
+            <pre class="code-block" style="margin-top:8px;max-height:180px;">${esc(JSON.stringify(m.details, null, 2))}</pre>
           </details>
         </td>
       </tr>`
@@ -1779,13 +2059,10 @@ function renderMemoryTab() {
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="8" width="20" height="8" rx="2"/><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/></svg>
-            <span>Volatile Memory Analysis Studio</span>
-          </div>
-          <div class="panel-subtitle">Integrated Volatility 3 plugins &amp; physical memory inspection</div>
+          <div class="panel-title">Memory Forensics</div>
+          <div class="panel-subtitle">Volatility-compatible process tree, sockets, DLLs, and RWX injection findings</div>
         </div>
-        <span class="badge badge-verified">VOLATILITY COMPATIBLE</span>
+        <span class="badge badge-verified">VOLATILITY READY</span>
       </div>
 
       <div class="pill-bar" style="margin-bottom:14px;">
@@ -1807,9 +2084,9 @@ function renderMemoryTab() {
                   <tr>
                     <th>Plugin</th>
                     <th>PID / PPID</th>
-                    <th>Process Context</th>
+                    <th>Process</th>
                     <th>Severity</th>
-                    <th>Forensic Findings &amp; Memory Allocation Details</th>
+                    <th>Findings &amp; VAD Details</th>
                   </tr>
                 </thead>
                 <tbody>${rows}</tbody>
@@ -1817,7 +2094,7 @@ function renderMemoryTab() {
             </div>`
           : renderEmptyState(
               'No Memory Findings',
-              'Ingest a physical memory dump (.dmp / .raw) in the Evidence Vault to populate Volatility plugin findings.',
+              'Upload a physical memory dump (.dmp / .raw) in Evidence Vault to analyze volatile memory.',
               '<button type="button" class="btn btn-primary btn-sm" onclick="switchTab(\'evidence\')">Go to Evidence Vault</button>'
             )
       }
@@ -1831,14 +2108,12 @@ function setMemoryFilter(ftype) {
 }
 
 /* ==========================================================================
-   5. SUPER-TIMELINE RECONSTRUCTION
+   6. SUPER-TIMELINE
    ========================================================================== */
 function getFilteredTimelineEvents() {
   const tl = state.timelineData || { events: [] };
   return (tl.events || []).filter((e) => {
-    if (state.timelineFilterModule !== 'all' && e.source_module !== state.timelineFilterModule) {
-      return false;
-    }
+    if (state.timelineFilterModule !== 'all' && e.source_module !== state.timelineFilterModule) return false;
     if (state.timelineFilterSeverity === 'SUSPICIOUS') {
       if (!['MEDIUM', 'HIGH', 'CRITICAL'].includes(e.severity)) return false;
     }
@@ -1854,19 +2129,20 @@ function getFilteredTimelineEvents() {
 function renderTimelineRowsHtml() {
   const events = getFilteredTimelineEvents();
   if (!events.length) {
-    return '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:24px;">No timeline events match the active filters.</td></tr>';
+    return '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:28px;">No timeline events match the active filters.</td></tr>';
   }
-  return events
+  const visible = state.timelineShowAll ? events : events.slice(0, 25);
+  return visible
     .map(
       (e) => `
       <tr>
-        <td class="mono tabular" style="white-space:nowrap;font-size:11.5px;color:var(--accent-blue);">${esc(e.timestamp)}</td>
-        <td><span class="badge badge-case">${esc(e.source_module)}</span></td>
+        <td class="mono tabular" style="white-space:nowrap;font-size:12px;color:var(--accent-blue);">${esc(e.timestamp)}</td>
+        <td style="color:var(--text-secondary);text-transform:capitalize;">${esc(e.source_module)}</td>
         <td>${severityBadge(e.severity)}</td>
-        <td style="font-size:11.5px;color:var(--text-secondary);">${esc(e.kill_chain_phase || '—')}</td>
-        <td>${e.mitre_technique ? `<span class="badge badge-mitre">${esc(e.mitre_technique)}</span>` : '<span style="color:var(--text-muted);">&mdash;</span>'}</td>
-        <td class="mono" style="font-size:11px;color:var(--text-primary);">${esc(e.process_or_object || '—')}</td>
-        <td style="font-size:12px;color:var(--text-secondary);">${esc(e.description)}</td>
+        <td style="font-size:12.5px;color:var(--text-secondary);">${esc(e.kill_chain_phase || '—')}</td>
+        <td>${e.mitre_technique ? `<span class="mono-pill">${esc(e.mitre_technique)}</span>` : '—'}</td>
+        <td class="mono" style="font-size:12px;">${esc(e.process_or_object || '—')}</td>
+        <td style="font-size:13px;color:var(--text-secondary);">${esc(e.description)}</td>
       </tr>`
     )
     .join('');
@@ -1874,54 +2150,53 @@ function renderTimelineRowsHtml() {
 
 function renderTimelineTab() {
   const tl = state.timelineData || { events: [], attack_clusters: [] };
-  const clustersHtml = (tl.attack_clusters || [])
+  const sortedClusters = [...(tl.attack_clusters || [])].sort((a, b) => {
+    const na = parseInt(a.phase, 10);
+    const nb = parseInt(b.phase, 10);
+    if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+    return String(a.phase).localeCompare(String(b.phase));
+  });
+  const clustersHtml = sortedClusters
     .map(
       (cl) => `
       <div class="cluster-card">
         <div class="cluster-phase">${esc(cl.phase)}</div>
-        <div class="cluster-time">
-          ${esc(cl.start_time.slice(11, 19))} &rarr; ${esc(cl.end_time.slice(11, 19))} UTC &bull; ${cl.event_count} events
-        </div>
+        <div class="cluster-time">${esc(cl.start_time.slice(11, 19))} &rarr; ${esc(cl.end_time.slice(11, 19))} UTC &bull; ${cl.event_count} events</div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
-          ${(cl.techniques || []).map((t) => `<span class="badge badge-mitre">${esc(t)}</span>`).join('')}
+          ${(cl.techniques || []).map((t) => `<span class="mono-pill">${esc(t)}</span>`).join('')}
         </div>
-        <ul style="margin:0;padding-left:14px;font-size:11.5px;color:var(--text-secondary);line-height:1.45;">
-          ${(cl.highlights || [])
-            .slice(0, 3)
-            .map((h) => `<li style="margin-bottom:3px;">${esc(h.description.slice(0, 100))}</li>`)
-            .join('')}
+        <ul style="margin:0;padding-left:16px;font-size:12.5px;color:var(--text-secondary);line-height:1.5;">
+          ${(cl.highlights || []).slice(0, 3).map((h) => `<li style="margin-bottom:3px;">${esc(h.description.slice(0, 100))}</li>`).join('')}
         </ul>
       </div>`
     )
     .join('');
 
   const filteredEvents = getFilteredTimelineEvents();
+  const hasMore = !state.timelineShowAll && filteredEvents.length > 25;
   const sourceMods = ['all', 'filesystem', 'windows', 'memory', 'browser', 'network'];
 
   return `
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            <span>MITRE ATT&amp;CK Kill-Chain Phase Clusters</span>
-          </div>
-          <div class="panel-subtitle">Temporal correlation of high-severity events mapped to adversary tactics</div>
+          <div class="panel-title">Kill-Chain Phase Clusters</div>
+          <div class="panel-subtitle">Temporal grouping of high-severity events across adversary tactics</div>
         </div>
         <button type="button" id="recorrelateTimelineBtn" class="btn btn-primary btn-sm" onclick="triggerTimelineReconstruct()">Re-Correlate Timeline</button>
       </div>
       ${
         clustersHtml
           ? `<div class="cluster-grid">${clustersHtml}</div>`
-          : renderEmptyState('No Attack Clusters Identified', 'Run timeline correlation after evidence extraction to group adversary phases.')
+          : renderEmptyState('No Attack Clusters Yet', 'Ingest evidence and click Re-Correlate Timeline to map adversary phases.')
       }
     </div>
 
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">Chronological Unified Super-Timeline (<span id="timelineResultCount" class="tabular">${filteredEvents.length}</span> events)</div>
-          <div class="panel-subtitle">Normalized ISO-8601 UTC chronological progression across all sources</div>
+          <div class="panel-title">Chronological Super-Timeline (<span id="timelineResultCount" class="tabular">${filteredEvents.length}</span>)</div>
+          <div class="panel-subtitle">Normalized UTC ISO-8601 event progression</div>
         </div>
         <div class="filter-toolbar">
           <div class="pill-bar">
@@ -1932,15 +2207,15 @@ function renderTimelineTab() {
             type="search"
             class="input"
             style="width:210px;"
-            aria-label="Filter timeline events"
-            placeholder="Filter process, MITRE, phase…"
+            aria-label="Filter timeline"
+            placeholder="Filter process, MITRE…"
             value="${esc(state.timelineSearch)}"
             oninput="onTimelineSearch(this.value)"
           />
         </div>
       </div>
 
-      <div class="pill-bar" style="margin-bottom:12px;">
+      <div class="pill-bar" style="margin-bottom:14px;">
         ${sourceMods
           .map(
             (m) => `
@@ -1958,26 +2233,44 @@ function renderTimelineTab() {
               <th>Timestamp (UTC)</th>
               <th>Source</th>
               <th>Severity</th>
-              <th>Adversary Phase</th>
+              <th>Phase</th>
               <th>MITRE</th>
-              <th>Process / Target</th>
-              <th>Event Narrative</th>
+              <th>Object / Process</th>
+              <th>Description</th>
             </tr>
           </thead>
           <tbody id="timelineTableBody">${renderTimelineRowsHtml()}</tbody>
         </table>
       </div>
+
+      ${
+        filteredEvents.length > 25
+          ? `<div class="pagination-bar">
+              <span>Showing ${hasMore ? 25 : filteredEvents.length} of ${filteredEvents.length} events</span>
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleTimelineShowAll()">
+                ${hasMore ? 'Show All Events' : 'Show First 25'}
+              </button>
+            </div>`
+          : ''
+      }
     </div>
   `;
 }
 
 function setTimelineSeverity(sev) {
   state.timelineFilterSeverity = sev;
+  state.timelineShowAll = false;
   renderCurrentTab();
 }
 
 function setTimelineModule(mod) {
   state.timelineFilterModule = mod;
+  state.timelineShowAll = false;
+  renderCurrentTab();
+}
+
+function toggleTimelineShowAll() {
+  state.timelineShowAll = !state.timelineShowAll;
   renderCurrentTab();
 }
 
@@ -1993,20 +2286,18 @@ async function triggerTimelineReconstruct() {
   const btn = document.getElementById('recorrelateTimelineBtn');
   if (btn) btn.disabled = true;
   try {
-    await apiFetch(`/api/v1/cases/${state.activeCaseId}/timeline/reconstruct`, {
-      method: 'POST',
-    });
-    showToast('Super-Timeline successfully re-correlated');
+    await apiFetch(`/api/v1/cases/${state.activeCaseId}/timeline/reconstruct`, { method: 'POST' });
+    showToast('Timeline re-correlated');
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
-    showToast('Timeline correlation failed: ' + err.message);
+    showToast('Correlation failed: ' + err.message);
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
 /* ==========================================================================
-   6. THREAT INTELLIGENCE (YARA & SIGMA)
+   7. THREAT RULES & IOCs
    ========================================================================== */
 function renderThreatIntelTab() {
   const filteredDets = state.detections.filter((d) =>
@@ -2023,12 +2314,12 @@ function renderThreatIntelTab() {
     .map(
       (d) => `
       <tr>
-        <td><span class="badge badge-case">${esc(d.engine_type)}</span></td>
-        <td><strong style="color:var(--text-primary);">${esc(d.rule_name)}</strong></td>
+        <td><span class="mono-pill">${esc(d.engine_type)}</span></td>
+        <td><strong>${esc(d.rule_name)}</strong></td>
         <td>${severityBadge(d.severity)}</td>
-        <td>${d.mitre_technique ? `<span class="badge badge-mitre">${esc(d.mitre_technique)}</span>` : '<span style="color:var(--text-muted);">&mdash;</span>'}</td>
-        <td class="mono" style="font-size:11px;color:var(--sev-high-text);">${esc(d.indicator_value)}</td>
-        <td style="font-size:12px;color:var(--text-secondary);">${esc(d.description)}</td>
+        <td>${d.mitre_technique ? `<span class="mono-pill">${esc(d.mitre_technique)}</span>` : '—'}</td>
+        <td class="mono" style="font-size:12px;color:var(--sev-high-text);">${esc(d.indicator_value)}</td>
+        <td style="font-size:13px;color:var(--text-secondary);">${esc(d.description)}</td>
       </tr>`
     )
     .join('');
@@ -2037,32 +2328,29 @@ function renderThreatIntelTab() {
     ['all', `All (${state.detections.length})`],
     ['YARA', 'YARA'],
     ['SIGMA', 'Sigma'],
-    ['IOC_DOMAIN', 'IOC Domains'],
-    ['IOC_IP', 'IOC IPs'],
+    ['IOC_DOMAIN', 'Domains'],
+    ['IOC_IP', 'IPs'],
   ];
 
   const defaultYara =
     state.rulesCatalog?.yara_raw ||
-    `rule Custom_Ransomware_Hunt {\n    meta:\n        author = "Mohamed Lefi"\n        severity = "CRITICAL"\n        mitre_technique = "T1486"\n        description = "Hunt for shadow copy deletion and encryption markers"\n    strings:\n        $s1 = "vssadmin.exe delete shadows" ascii wide nocase\n        $s2 = ".nightfall_locked" ascii wide nocase\n    condition:\n        any of them\n}`;
+    `rule Custom_Ransomware_Hunt {\n    meta:\n        author = "Med"\n        severity = "CRITICAL"\n        mitre_technique = "T1486"\n    strings:\n        $s1 = "vssadmin.exe delete shadows" ascii wide nocase\n    condition:\n        any of them\n}`;
 
   const defaultSigma =
     state.rulesCatalog?.sigma_raw ||
-    `title: Custom PowerShell Encoded Command Hunt\nid: sigma-custom-hunt-01\nstatus: experimental\ndescription: Detects encoded PowerShell execution\nlogsource:\n  category: process_creation\n  product: windows\ndetection:\n  selection:\n    command_line|contains:\n      - '-Enc'\n      - 'DownloadString'\n  condition: selection\nlevel: critical\ntags:\n  - attack.t1059.001`;
+    `title: Custom PowerShell Encoded Command Hunt\nid: sigma-custom-hunt-01\ndetection:\n  selection:\n    command_line|contains:\n      - '-Enc'\n  condition: selection\nlevel: critical`;
 
   return `
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <span>Active Threat Detections (<span class="tabular">${filteredDets.length}</span>)</span>
-          </div>
-          <div class="panel-subtitle">Rule matches against file system streams, physical memory, and Windows events</div>
+          <div class="panel-title">Active Threat Detections (<span class="tabular">${filteredDets.length}</span>)</div>
+          <div class="panel-subtitle">Matches across YARA signatures, Sigma rules, and Threat Intel IOCs</div>
         </div>
-        <button type="button" id="rescanThreatIntelBtn" class="btn btn-primary btn-sm" onclick="runFullThreatIntelScan()">Re-Scan Threat Rules</button>
+        <button type="button" id="rescanThreatIntelBtn" class="btn btn-primary btn-sm" onclick="runFullThreatIntelScan()">Re-Scan Rules</button>
       </div>
 
-      <div class="pill-bar" style="margin-bottom:12px;">
+      <div class="pill-bar" style="margin-bottom:14px;">
         ${engines
           .map(
             ([k, lbl]) => `
@@ -2083,32 +2371,32 @@ function renderThreatIntelTab() {
                     ${renderSortTh('detections', 'rule_name', 'Rule / Signature')}
                     ${renderSortTh('detections', 'severity', 'Severity')}
                     <th>MITRE</th>
-                    <th>Matched Tokens / Hashes</th>
-                    <th>Forensic Findings Context</th>
+                    <th>Matched Indicator</th>
+                    <th>Context</th>
                   </tr>
                 </thead>
                 <tbody>${detRows}</tbody>
               </table>
             </div>`
-          : renderEmptyState('No Threat Detections Recorded', 'Run a YARA, Sigma, and IOC feed scan against ingested evidence.')
+          : renderEmptyState('No Detections Matched', 'Run a Threat Rules scan after ingesting evidence.')
       }
     </div>
 
     <div class="grid-2">
       <div class="panel-card" style="margin-bottom:0;">
         <div class="panel-header">
-          <div class="panel-title">YARA Rule Compiler &amp; Scanner</div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="evaluateCustomYara()">Scan YARA</button>
+          <div class="panel-title">Custom YARA Scanner</div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="evaluateCustomYara()">Run YARA</button>
         </div>
-        <textarea id="customYaraEditor" class="textarea" rows="12" aria-label="Custom YARA rule editor">${esc(defaultYara)}</textarea>
+        <textarea id="customYaraEditor" class="textarea" rows="11" aria-label="Custom YARA rule">${esc(defaultYara)}</textarea>
       </div>
 
       <div class="panel-card" style="margin-bottom:0;">
         <div class="panel-header">
-          <div class="panel-title">Sigma YAML Rule Engine</div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="evaluateCustomSigma()">Evaluate Sigma</button>
+          <div class="panel-title">Custom Sigma Evaluator</div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="evaluateCustomSigma()">Run Sigma</button>
         </div>
-        <textarea id="customSigmaEditor" class="textarea" rows="12" aria-label="Custom Sigma YAML editor">${esc(defaultSigma)}</textarea>
+        <textarea id="customSigmaEditor" class="textarea" rows="11" aria-label="Custom Sigma rule">${esc(defaultSigma)}</textarea>
       </div>
     </div>
   `;
@@ -2127,61 +2415,53 @@ async function runFullThreatIntelScan() {
       method: 'POST',
       body: JSON.stringify({}),
     });
-    showToast(
-      `Threat Intel scan finished: ${res.new_ioc_matches} IOC, ${res.new_yara_matches} YARA, ${res.new_sigma_matches} Sigma hits`
-    );
+    showToast(`Scan complete: ${res.new_ioc_matches} IOC, ${res.new_yara_matches} YARA, ${res.new_sigma_matches} Sigma`);
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
-    showToast('Threat intel scan failed: ' + err.message);
+    showToast('Scan failed: ' + err.message);
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
 async function evaluateCustomYara() {
-  const yaraText = document.getElementById('customYaraEditor')?.value || '';
   try {
     const res = await apiFetch(`/api/v1/cases/${state.activeCaseId}/threat-intel/scan`, {
       method: 'POST',
-      body: JSON.stringify({ yara_rule: yaraText }),
+      body: JSON.stringify({ yara_rule: document.getElementById('customYaraEditor')?.value || '' }),
     });
-    showToast(`YARA scan executed: ${res.new_yara_matches} rule match(es) recorded`);
+    showToast(`YARA scan: ${res.new_yara_matches} match(es)`);
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
-    showToast('YARA evaluation failed: ' + err.message);
+    showToast('YARA failed: ' + err.message);
   }
 }
 
 async function evaluateCustomSigma() {
-  const sigmaYaml = document.getElementById('customSigmaEditor')?.value || '';
   try {
     const res = await apiFetch(`/api/v1/cases/${state.activeCaseId}/threat-intel/scan`, {
       method: 'POST',
-      body: JSON.stringify({ sigma_yaml: sigmaYaml }),
+      body: JSON.stringify({ sigma_yaml: document.getElementById('customSigmaEditor')?.value || '' }),
     });
-    showToast(`Sigma scan executed: ${res.new_sigma_matches} match(es) recorded`);
+    showToast(`Sigma scan: ${res.new_sigma_matches} match(es)`);
     await loadActiveCaseBundle(state.activeCaseId);
   } catch (err) {
-    showToast('Sigma evaluation failed: ' + err.message);
+    showToast('Sigma failed: ' + err.message);
   }
 }
 
 /* ==========================================================================
-   7. AI ASSISTANT & MCP PLAYGROUND
+   8. AI ASSISTANT & MCP
    ========================================================================== */
 function renderAiMcpTab() {
   const ai = state.aiLastResponse || {};
   const mcpTools = state.mcpCatalog?.tools || [];
-
   const toolOptions = mcpTools
-    .map((t) => `<option value="${esc(t.name)}">${esc(t.name)} — ${esc(t.description.slice(0, 55))}…</option>`)
+    .map((t) => `<option value="${esc(t.name)}">${esc(t.name)} — ${esc(t.description.slice(0, 50))}…</option>`)
     .join('');
 
   const defaultMcpArgs = JSON.stringify(
-    {
-      case_id: state.activeCaseData.case_number,
-      query: 'Show suspicious activity before ransomware execution',
-    },
+    { case_id: state.activeCaseData.case_number, query: 'Show suspicious activity before ransomware execution' },
     null,
     2
   );
@@ -2191,72 +2471,53 @@ function renderAiMcpTab() {
       <div class="panel-card" style="margin-bottom:0;">
         <div class="panel-header">
           <div>
-            <div class="panel-title">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2a4 4 0 0 0-4 4v1H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4z"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg>
-              <span>AI Investigation Assistant</span>
-            </div>
-            <div class="panel-subtitle">Natural language query engine grounded on evidence graph</div>
+            <div class="panel-title">AI Investigation Assistant</div>
+            <div class="panel-subtitle">Ask questions grounded on this case's artifacts and timeline</div>
           </div>
-          <span class="badge badge-mitre">NL REASONING</span>
         </div>
 
-        <div class="pill-bar" style="margin-bottom:10px;">
-          <button type="button" class="pill-btn" onclick="askAiPreset('Show suspicious activity before ransomware execution')">
-            Pre-ransomware activity
-          </button>
-          <button type="button" class="pill-btn" onclick="askAiPreset('Analyze memory process injection and Volatility malfind findings')">
-            Memory injection
-          </button>
-          <button type="button" class="pill-btn" onclick="askAiPreset('What Windows persistence mechanisms were created?')">
-            Persistence mechanisms
-          </button>
+        <div class="pill-bar" style="margin-bottom:12px;">
+          <button type="button" class="pill-btn" onclick="askAiPreset('Show suspicious activity before ransomware execution')">Pre-ransomware activity</button>
+          <button type="button" class="pill-btn" onclick="askAiPreset('Analyze memory process injection and Volatility malfind findings')">Memory injection</button>
+          <button type="button" class="pill-btn" onclick="askAiPreset('What Windows persistence mechanisms were created?')">Persistence mechanisms</button>
         </div>
 
-        <div style="display:flex;gap:6px;margin-bottom:12px;">
-          <input id="aiQueryInput" class="input" aria-label="Ask AI investigation assistant" value="${esc(ai.query || 'Show suspicious activity before ransomware execution')}" placeholder="Ask a question about this incident…" />
-          <button type="button" id="submitAiBtn" class="btn btn-primary" onclick="submitAiQuery()">Query AI</button>
+        <div style="display:flex;gap:8px;margin-bottom:14px;">
+          <input id="aiQueryInput" class="input" aria-label="Ask AI assistant" value="${esc(ai.query || 'Show suspicious activity before ransomware execution')}" placeholder="Ask a question about this incident…" />
+          <button type="button" id="submitAiBtn" class="btn btn-primary" onclick="submitAiQuery()">Ask AI</button>
         </div>
 
-        <div style="background:var(--bg-panel);border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:14px;">
-          <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.05em;color:var(--accent-blue);font-weight:700;margin-bottom:4px;">
-            Synthesized Executive Assessment
-          </div>
-          <div style="font-weight:600;font-size:13px;color:var(--text-primary);margin-bottom:10px;line-height:1.4;">${esc(ai.headline || '')}</div>
-          <pre class="code-block" style="max-height:280px;font-size:11.5px;">${esc(ai.answer_markdown || '')}</pre>
+        <div class="note-card" style="margin:0;">
+          <div style="font-weight:600;font-size:14px;margin-bottom:10px;">${esc(ai.headline || '')}</div>
+          <pre class="code-block" style="max-height:300px;">${esc(ai.answer_markdown || '')}</pre>
         </div>
       </div>
 
       <div class="panel-card" style="margin-bottom:0;">
         <div class="panel-header">
           <div>
-            <div class="panel-title">Model Context Protocol (MCP) Live Inspector</div>
-            <div class="panel-subtitle">${mcpTools.length} standard tools exposed over Stdio &amp; Streamable HTTP (/mcp)</div>
+            <div class="panel-title">MCP Tool Inspector</div>
+            <div class="panel-subtitle">${mcpTools.length} JSON-RPC 2.0 tools on /mcp</div>
           </div>
           <span class="badge badge-verified">JSON-RPC 2.0</span>
         </div>
 
-        <div style="margin-bottom:8px;">
-          <label class="field-label" for="mcpToolSelector">Select MCP Tool</label>
-          <select id="mcpToolSelector" class="select" onchange="onMcpToolSelect(this.value)">
-            ${toolOptions}
-          </select>
+        <div style="margin-bottom:10px;">
+          <label class="field-label" for="mcpToolSelector">Tool</label>
+          <select id="mcpToolSelector" class="select" onchange="onMcpToolSelect(this.value)">${toolOptions}</select>
         </div>
 
-        <div style="margin-bottom:8px;">
-          <label class="field-label" for="mcpArgsEditor">JSON-RPC Tool Arguments</label>
+        <div style="margin-bottom:10px;">
+          <label class="field-label" for="mcpArgsEditor">Arguments (JSON)</label>
           <textarea id="mcpArgsEditor" class="textarea" rows="5">${esc(defaultMcpArgs)}</textarea>
         </div>
 
-        <button type="button" id="invokeMcpBtn" class="btn btn-primary" style="width:100%;margin-bottom:10px;" onclick="invokeMcpToolLive()">
-          Execute MCP tools/call
-        </button>
+        <button type="button" id="invokeMcpBtn" class="btn btn-primary" style="width:100%;margin-bottom:12px;" onclick="invokeMcpToolLive()">Run MCP Tool</button>
 
         <div>
-          <label class="field-label" for="mcpResponseViewer">MCP Server Response</label>
-          <pre id="mcpResponseViewer" class="code-block" style="max-height:210px;">${esc(
-            state.mcpLastResult
-              ? JSON.stringify(state.mcpLastResult, null, 2)
-              : '// Ready. Click "Execute MCP tools/call" to test tool execution.'
+          <label class="field-label" for="mcpResponseViewer">Response</label>
+          <pre id="mcpResponseViewer" class="code-block" style="max-height:220px;">${esc(
+            state.mcpLastResult ? JSON.stringify(state.mcpLastResult, null, 2) : '// Select a tool and click Run MCP Tool.'
           )}</pre>
         </div>
       </div>
@@ -2298,15 +2559,11 @@ function onMcpToolSelect(toolName) {
     opendfir_analyze_memory: { case_id: cnum },
     opendfir_reconstruct_timeline: { case_id: cnum, suspicious_only: true },
     opendfir_scan_threat_intel: { case_id: cnum },
-    opendfir_ask_ai_assistant: {
-      case_id: cnum,
-      query: 'Show suspicious activity before ransomware execution',
-    },
+    opendfir_ask_ai_assistant: { case_id: cnum, query: 'Show suspicious activity before ransomware execution' },
     opendfir_generate_report: { case_id: cnum, format: 'markdown' },
   };
-  const sampleArgs = presets[toolName] || { case_id: cnum };
   const editor = document.getElementById('mcpArgsEditor');
-  if (editor) editor.value = JSON.stringify(sampleArgs, null, 2);
+  if (editor) editor.value = JSON.stringify(presets[toolName] || { case_id: cnum }, null, 2);
 }
 
 async function invokeMcpToolLive() {
@@ -2316,57 +2573,54 @@ async function invokeMcpToolLive() {
   try {
     args = JSON.parse(document.getElementById('mcpArgsEditor')?.value || '{}');
   } catch (e) {
-    showToast('Invalid JSON in tool arguments: ' + e.message);
+    showToast('Invalid JSON arguments: ' + e.message);
     return;
   }
-  const rpcReq = {
-    jsonrpc: '2.0',
-    id: Date.now(),
-    method: 'tools/call',
-    params: {
-      name: toolName,
-      arguments: args,
-    },
-  };
   if (btn) btn.disabled = true;
   try {
     const rpcRes = await apiFetch('/mcp', {
       method: 'POST',
-      body: JSON.stringify(rpcReq),
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: Date.now(),
+        method: 'tools/call',
+        params: { name: toolName, arguments: args },
+      }),
     });
     state.mcpLastResult = rpcRes;
     const viewer = document.getElementById('mcpResponseViewer');
     if (viewer) viewer.textContent = JSON.stringify(rpcRes, null, 2);
-    showToast(`Executed MCP tool '${toolName}' via JSON-RPC`);
+    showToast(`Executed ${toolName}`);
   } catch (err) {
-    showToast('MCP call failed: ' + err.message);
+    showToast('MCP error: ' + err.message);
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
 /* ==========================================================================
-   8. AUDIT LEDGER & REPORTING
+   9. REPORTS & AUDIT LEDGER
    ========================================================================== */
 function renderReportingTab() {
-  const ver = state.auditData?.verification || {};
-  const logs = state.auditData?.logs || [];
+  const activeAudit = state.auditScope === 'all' ? (state.auditGlobalData || state.auditData) : state.auditData;
+  const ver = activeAudit?.verification || {};
+  const logs = activeAudit?.logs || [];
 
   const auditRows = logs
     .map(
       (l) => `
       <tr>
         <td class="mono tabular" style="color:var(--text-muted);">#${l.seq}</td>
-        <td class="mono tabular" style="white-space:nowrap;font-size:11px;">${esc(l.timestamp)}</td>
+        <td class="mono tabular" style="white-space:nowrap;font-size:12px;">${esc(l.timestamp)}</td>
         <td>
-          <div style="font-weight:600;color:var(--text-primary);">${esc(l.actor)}</div>
-          <span class="badge badge-case" style="font-size:9px;">${esc(l.role)}</span>
+          <strong>${esc(l.actor)}</strong>
+          <div style="font-size:11px;color:var(--text-muted);">${esc(l.role)}</div>
         </td>
-        <td><span class="badge badge-verified">${esc(l.action)}</span></td>
-        <td class="mono" style="font-size:11px;color:var(--text-secondary);">${esc(JSON.stringify(l.details))}</td>
-        <td class="mono tabular" style="font-size:10.5px;">
-          <div style="color:var(--text-muted);">Prev: ${esc(l.prev_hash.slice(0, 14))}…</div>
-          <div style="color:var(--accent-blue);">Hash: ${esc(l.entry_hash.slice(0, 14))}…</div>
+        <td><span class="badge ${String(l.action).includes('DELETED') ? 'badge-critical' : 'badge-verified'}">${esc(l.action)}</span></td>
+        <td class="mono" style="font-size:11.5px;color:var(--text-secondary);">${esc(JSON.stringify(l.details))}</td>
+        <td class="mono tabular" style="font-size:11.5px;">
+          <div style="color:var(--text-muted);">Prev: ${esc(l.prev_hash.slice(0, 12))}…</div>
+          <div style="color:var(--accent-blue);">Hash: ${esc(l.entry_hash.slice(0, 12))}…</div>
         </td>
       </tr>`
     )
@@ -2376,37 +2630,37 @@ function renderReportingTab() {
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            <span>Forensic Investigation Reports</span>
-          </div>
-          <div class="panel-subtitle">Court-admissible reports with evidence hashes, MITRE kill-chain mapping, and chain of custody</div>
+          <div class="panel-title">Forensic Investigation Reports</div>
+          <div class="panel-subtitle">Export printable HTML or Markdown reports with evidence hashes and MITRE mappings</div>
         </div>
-        <div style="display:flex;gap:6px;">
-          <button type="button" class="btn btn-primary btn-sm" onclick="openHtmlReportWindow()">Printable HTML Report</button>
-          <button type="button" id="genMdReportBtn" class="btn btn-secondary btn-sm" onclick="previewMarkdownReport()">Generate Markdown</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn btn-primary btn-sm" onclick="openHtmlReportWindow()">Open Printable HTML</button>
+          <button type="button" id="genMdReportBtn" class="btn btn-secondary btn-sm" onclick="previewMarkdownReport()">Preview Markdown</button>
         </div>
       </div>
-      <div id="markdownReportPreviewBox" style="color:var(--text-muted);font-size:12.5px;">
-        Click <strong>"Generate Markdown"</strong> to preview the raw forensic report or <strong>"Printable HTML Report"</strong> to open the executive PDF/print layout.
+      <div id="markdownReportPreviewBox" style="color:var(--text-muted);font-size:13px;">
+        Choose <strong>Open Printable HTML</strong> for a formatted PDF-ready layout, or <strong>Preview Markdown</strong> to inspect raw report output.
       </div>
     </div>
 
     <div class="panel-card">
       <div class="panel-header">
         <div>
-          <div class="panel-title">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            <span>Cryptographic Hash-Chained Audit Ledger</span>
-          </div>
-          <div class="panel-subtitle">Mathematical verification of evidence chain of custody (entry_hash = SHA256(prev_hash + entry))</div>
+          <div class="panel-title">Cryptographic Audit Ledger</div>
+          <div class="panel-subtitle">SHA-256 hash-chained history (entry_hash = SHA256(prev_hash + fields))</div>
         </div>
-        <span class="badge ${ver.valid ? 'badge-verified' : 'badge-critical'}">
-          ${ver.valid ? `CHAIN VALID (${ver.total_records} RECORDS)` : 'ALERT: MISMATCH'}
-        </span>
+        <div class="filter-toolbar">
+          <div class="pill-bar">
+            <button type="button" class="pill-btn ${state.auditScope === 'case' ? 'active' : ''}" onclick="setAuditScope('case')">This Case</button>
+            <button type="button" class="pill-btn ${state.auditScope === 'all' ? 'active' : ''}" onclick="setAuditScope('all')">All Platform Events</button>
+          </div>
+          <span class="badge ${ver.valid ? 'badge-verified' : 'badge-critical'}">
+            ${ver.valid ? `CHAIN VALID (${ver.total_records} RECORDS)` : 'TAMPER ALERT'}
+          </span>
+        </div>
       </div>
-      <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:10px;word-break:break-all;" class="mono">
-        Head Cryptographic Hash: <strong style="color:var(--accent-blue);">${esc(ver.head_hash || 'N/A')}</strong>
+      <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;word-break:break-all;" class="mono">
+        Head Hash: <strong style="color:var(--accent-blue);">${esc(ver.head_hash || 'N/A')}</strong>
       </div>
       ${
         auditRows
@@ -2419,16 +2673,24 @@ function renderReportingTab() {
                     <th>Investigator</th>
                     <th>Action</th>
                     <th>Details</th>
-                    <th>Hash Chain Link (Prev &rarr; Entry)</th>
+                    <th>Hash Chain</th>
                   </tr>
                 </thead>
                 <tbody>${auditRows}</tbody>
               </table>
             </div>`
-          : renderEmptyState('No Audit Entries Found', 'Actions performed on this case will appear in the cryptographic audit ledger.')
+          : renderEmptyState('No Audit Records', 'Case actions will be logged and hash-chained here.')
       }
     </div>
   `;
+}
+
+async function setAuditScope(scope) {
+  state.auditScope = scope;
+  if (scope === 'all') {
+    state.auditGlobalData = await apiFetch('/api/v1/audit');
+  }
+  renderCurrentTab();
 }
 
 function openHtmlReportWindow() {
@@ -2444,100 +2706,74 @@ async function previewMarkdownReport() {
     const box = document.getElementById('markdownReportPreviewBox');
     if (box) {
       box.innerHTML = `
-        <div style="margin-bottom:8px;font-size:12px;color:var(--sev-verified-text);">
+        <div style="margin-bottom:8px;font-size:12.5px;color:var(--sev-verified-text);">
           Saved to: <code>${esc(rep.markdown_report_path)}</code>
         </div>
         <pre class="code-block">${esc(rep.markdown)}</pre>
       `;
     }
-    showToast('Forensic report compiled');
+    showToast('Markdown report compiled');
   } catch (err) {
-    showToast('Failed to compile report: ' + err.message);
+    showToast('Report failed: ' + err.message);
   } finally {
     if (btn) btn.disabled = false;
   }
 }
 
 /* ==========================================================================
-   9. SYSTEM HEALTH & INVESTIGATOR PROFILE MODALS
+   10. SYSTEM HEALTH & INVESTIGATOR MODALS
    ========================================================================== */
 async function openSystemHealthModal() {
   try {
     state.healthData = await apiFetch('/api/v1/health');
     updateHealthPill();
   } catch (_) {
-    /* use cached healthData */
+    /* fallback to cached */
   }
   const h = state.healthData || {};
   const sec = h.security || {};
   const mcp = h.mcp_server || {};
-  const recentAudit = (state.auditData?.logs || []).slice(0, 5);
 
-  const html = `
-    <div style="display:flex;flex-direction:column;gap:12px;">
+  openModal(
+    'Platform Telemetry & Custody Status',
+    `
+    <div style="display:flex;flex-direction:column;gap:14px;">
       <div class="grid-2" style="gap:10px;">
         <div class="note-card" style="margin:0;">
           <div class="field-label">Platform Status</div>
-          <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
+          <div style="display:flex;align-items:center;gap:8px;">
             <span class="badge ${h.status === 'OPERATIONAL' ? 'badge-verified' : 'badge-critical'}">${esc(h.status || 'UNKNOWN')}</span>
-            <span class="mono" style="font-size:11.5px;">v${esc(h.version || '1.0.0')}</span>
+            <span class="mono">v${esc(h.version || '1.0.0')}</span>
           </div>
         </div>
         <div class="note-card" style="margin:0;">
           <div class="field-label">Custody Hash-Chain</div>
-          <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
+          <div style="display:flex;align-items:center;gap:8px;">
             <span class="badge ${sec.audit_chain_valid ? 'badge-verified' : 'badge-critical'}">${sec.audit_chain_valid ? 'VERIFIED' : 'INVALID'}</span>
-            <span class="mono tabular" style="font-size:11.5px;">${sec.audit_total_records || 0} records</span>
+            <span class="mono tabular">${sec.audit_total_records || 0} records</span>
           </div>
         </div>
       </div>
 
-      <div class="note-card" style="margin:0;">
-        <div class="field-label">Forensic Engines &amp; Vault</div>
-        <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;">
-          <div><strong>Memory Engine:</strong> ${esc(h.volatility_engine || 'Built-in')}</div>
-          <div><strong>Vault Encryption:</strong> ${esc(sec.vault_encryption || 'Fernet')}</div>
-          <div><strong>MCP Server:</strong> ${mcp.tools_count || 0} tools, ${mcp.resources_count || 0} resources, ${mcp.prompts_count || 0} prompts</div>
-          <div class="mono" style="font-size:11px;word-break:break-all;margin-top:4px;color:var(--accent-blue);">Head Hash: ${esc(sec.audit_head_hash || 'N/A')}</div>
-        </div>
-      </div>
-
-      <div>
-        <div class="field-label">Recent Case Audit Notifications</div>
-        <div class="activity-feed">
-          ${
-            recentAudit.length
-              ? recentAudit
-                  .map(
-                    (l) => `
-                  <div class="activity-item">
-                    <div class="activity-main">
-                      <div class="activity-title">
-                        <span class="badge badge-verified">${esc(l.action)}</span>
-                        <span>${esc(l.actor)}</span>
-                      </div>
-                      <div class="activity-meta mono tabular">#${l.seq} &bull; ${esc(l.timestamp)}</div>
-                    </div>
-                  </div>`
-                  )
-                  .join('')
-              : '<div style="font-size:12px;color:var(--text-muted);">No recent notifications.</div>'
-          }
-        </div>
+      <div class="note-card" style="margin:0;font-size:13px;color:var(--text-secondary);line-height:1.7;">
+        <div><strong>Memory Engine:</strong> ${esc(h.volatility_engine || 'Built-in')}</div>
+        <div><strong>Vault Encryption:</strong> ${esc(sec.vault_encryption || 'Fernet')}</div>
+        <div><strong>MCP Server:</strong> ${mcp.tools_count || 0} tools, ${mcp.resources_count || 0} resources, ${mcp.prompts_count || 0} prompts</div>
+        <div class="mono" style="font-size:11.5px;word-break:break-all;margin-top:6px;color:var(--accent-blue);">Head Hash: ${esc(sec.audit_head_hash || 'N/A')}</div>
       </div>
     </div>
-  `;
-  openModal('Platform Telemetry & Custody Status', html);
+    `
+  );
 }
 
 function openInvestigatorModal() {
   const userRows = (state.usersData || [])
     .map(
       (u) => `
-      <div class="activity-item" style="align-items:center;">
+      <div class="activity-item">
         <div>
-          <div style="font-weight:600;color:var(--text-primary);">${esc(u.full_name)} <span class="mono" style="color:var(--text-muted);font-size:11px;">(@${esc(u.username)})</span></div>
-          <div style="font-size:11px;color:var(--text-muted);">${esc(u.email || '')} &bull; Role: <strong style="color:var(--accent-blue);">${esc(u.role)}</strong></div>
+          <div style="font-weight:600;">${esc(u.full_name)} <span class="mono" style="color:var(--text-muted);font-size:11.5px;">(@${esc(u.username)})</span></div>
+          <div style="font-size:12px;color:var(--text-muted);">${esc(u.email || '')} &bull; ${esc(u.role)}</div>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" onclick="switchActiveInvestigator('${esc(u.username)}', '${esc(u.full_name)}', '${esc(u.role)}')">
           ${state.currentUser?.username === u.username ? 'Active' : 'Select'}
@@ -2546,29 +2782,28 @@ function openInvestigatorModal() {
     )
     .join('');
 
-  const html = `
+  openModal(
+    'Investigator Identity',
+    `
     <div style="display:flex;flex-direction:column;gap:14px;">
       <div>
-        <div class="field-label">Available Forensic Analysts</div>
-        <div class="activity-feed">
-          ${userRows || '<div style="font-size:12px;color:var(--text-muted);">No user directory loaded.</div>'}
-        </div>
+        <div class="field-label">Select Active Investigator</div>
+        <div class="activity-feed">${userRows || '<div style="color:var(--text-muted);">No users loaded.</div>'}</div>
       </div>
-
-      <div style="border-top:1px solid var(--border-subtle);padding-top:12px;">
-        <div class="field-label">Authenticate with JWT Token</div>
-        <div class="grid-2" style="gap:8px;margin-bottom:8px;">
-          <input id="loginUsernameInput" class="input" placeholder="Username (e.g. mlefi)" value="${esc(state.currentUser?.username || 'mlefi')}" autocomplete="username" />
+      <div style="border-top:1px solid var(--border-subtle);padding-top:14px;">
+        <div class="field-label">Sign In with JWT</div>
+        <div class="grid-2" style="gap:10px;margin-bottom:10px;">
+          <input id="loginUsernameInput" class="input" placeholder="Username (e.g. med)" value="${esc(state.currentUser?.username || 'med')}" autocomplete="username" />
           <input id="loginPasswordInput" type="password" class="input" placeholder="Password…" autocomplete="current-password" />
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;">
           <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal()">Close</button>
-          <button type="button" id="loginSubmitBtn" class="btn btn-primary btn-sm" onclick="submitInvestigatorLogin()">Authenticate</button>
+          <button type="button" id="loginSubmitBtn" class="btn btn-primary btn-sm" onclick="submitInvestigatorLogin()">Sign In</button>
         </div>
       </div>
     </div>
-  `;
-  openModal('Investigator Identity & RBAC', html);
+    `
+  );
 }
 
 function switchActiveInvestigator(username, fullName, role) {
@@ -2578,7 +2813,7 @@ function switchActiveInvestigator(username, fullName, role) {
   localStorage.removeItem('opendfir_auth_token');
   updateInvestigatorFooter();
   closeModal();
-  showToast(`Active investigator set to ${fullName} (${role})`);
+  showToast(`Switched investigator to ${fullName}`);
 }
 
 async function submitInvestigatorLogin() {
@@ -2586,7 +2821,7 @@ async function submitInvestigatorLogin() {
   const password = document.getElementById('loginPasswordInput')?.value || '';
   const btn = document.getElementById('loginSubmitBtn');
   if (!username || !password) {
-    showToast('Username and password are required');
+    showToast('Enter username and password');
     return;
   }
   if (btn) btn.disabled = true;
@@ -2601,9 +2836,9 @@ async function submitInvestigatorLogin() {
     localStorage.setItem('opendfir_user', JSON.stringify(res.user));
     updateInvestigatorFooter();
     closeModal();
-    showToast(`Authenticated as ${res.user.full_name} (${res.user.role})`);
+    showToast(`Signed in as ${res.user.full_name}`);
   } catch (err) {
-    showToast('Authentication failed: ' + err.message);
+    showToast('Sign-in failed: ' + err.message);
   } finally {
     if (btn) btn.disabled = false;
   }

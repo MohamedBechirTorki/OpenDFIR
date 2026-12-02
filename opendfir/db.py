@@ -207,18 +207,18 @@ class ForensicDatabase:
                 ),
                 (
                     "usr-analyst-02",
-                    "sara.chen",
-                    "Sara Chen (Senior SOC Analyst)",
-                    "sara.chen@opendfir.org",
+                    "elena.vance",
+                    "Elena Vance (Senior SOC Analyst)",
+                    "elena.vance@opendfir.org",
                     "LEAD_INVESTIGATOR",
                     hash_password("Analyst#2026!"),
                     now,
                 ),
                 (
                     "usr-responder-03",
-                    "alex.rivera",
-                    "Alex Rivera (Incident Responder)",
-                    "alex.rivera@opendfir.org",
+                    "marcus.cole",
+                    "Marcus Cole (Incident Responder)",
+                    "marcus.cole@opendfir.org",
                     "ANALYST",
                     hash_password("Responder#2026!"),
                     now,
@@ -348,12 +348,12 @@ class ForensicDatabase:
         self,
         title: str,
         description: str,
-        assigned_investigator: str = "Mohamed Lefi",
+        assigned_investigator: str = "Med",
         severity: str = "CRITICAL",
         tags: Optional[List[str]] = None,
         case_id: Optional[str] = None,
         case_number: Optional[str] = None,
-        actor: str = "Mohamed Lefi",
+        actor: str = "Med",
     ) -> Dict[str, Any]:
         cid = case_id or f"case-{uuid.uuid4().hex[:10]}"
         now = utc_now_iso()
@@ -387,35 +387,88 @@ class ForensicDatabase:
         assigned_investigator: Optional[str] = None,
         severity: Optional[str] = None,
         description: Optional[str] = None,
-        actor: str = "Mohamed Lefi",
+        title: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        actor: str = "Med",
     ) -> Optional[Dict[str, Any]]:
         current = self.get_case(case_id)
         if not current:
             return None
+        real_id = current["id"]
+        new_title = title.strip() if title and title.strip() else current["title"]
         new_status = status or current["status"]
         new_inv = assigned_investigator or current["assigned_investigator"]
         new_sev = severity or current["severity"]
         new_desc = description if description is not None else current["description"]
+        new_tags = tags if tags is not None else current["tags"]
         now = utc_now_iso()
         with self.connect() as conn:
             conn.execute(
                 """
                 UPDATE cases
-                SET status = ?, assigned_investigator = ?, severity = ?, description = ?, updated_at = ?
+                SET title = ?, status = ?, assigned_investigator = ?, severity = ?, description = ?, tags_json = ?, updated_at = ?
                 WHERE id = ?
                 """,
-                (new_status, new_inv, new_sev, new_desc, now, case_id),
+                (new_title, new_status, new_inv, new_sev, new_desc, json.dumps(new_tags), now, real_id),
             )
             self._insert_audit_with_conn(
                 conn,
                 actor=actor,
                 action="CASE_UPDATED",
-                details={"status": new_status, "assigned_investigator": new_inv, "severity": new_sev},
+                details={
+                    "title": new_title,
+                    "status": new_status,
+                    "assigned_investigator": new_inv,
+                    "severity": new_sev,
+                },
                 role="LEAD_INVESTIGATOR",
-                case_id=case_id,
+                case_id=real_id,
                 evidence_id=None,
             )
-        return self.get_case(case_id)
+        return self.get_case(real_id)
+
+    def delete_case(self, case_id: str, actor: str = "Med") -> Optional[Dict[str, Any]]:
+        current = self.get_case(case_id)
+        if not current:
+            return None
+        real_id = current["id"]
+        with self.connect() as conn:
+            conn.execute("DELETE FROM cases WHERE id = ?", (real_id,))
+            self._insert_audit_with_conn(
+                conn,
+                actor=actor,
+                action="CASE_DELETED",
+                details={"case_number": current["case_number"], "title": current["title"]},
+                role="ADMIN",
+                case_id=real_id,
+                evidence_id=None,
+            )
+        return current
+
+    def delete_case_note(self, case_id: str, note_id: str, actor: str = "Med") -> bool:
+        current = self.get_case(case_id)
+        if not current:
+            return False
+        real_id = current["id"]
+        now = utc_now_iso()
+        with self.connect() as conn:
+            cur = conn.execute(
+                "DELETE FROM case_notes WHERE id = ? AND case_id = ?",
+                (note_id, real_id),
+            )
+            if cur.rowcount == 0:
+                return False
+            conn.execute("UPDATE cases SET updated_at = ? WHERE id = ?", (now, real_id))
+            self._insert_audit_with_conn(
+                conn,
+                actor=actor,
+                action="CASE_NOTE_DELETED",
+                details={"note_id": note_id},
+                role="ANALYST",
+                case_id=real_id,
+                evidence_id=None,
+            )
+        return True
 
     def add_case_note(
         self,
@@ -508,7 +561,7 @@ class ForensicDatabase:
         vault_encrypted_path: Optional[str],
         is_encrypted: bool,
         metadata: Dict[str, Any],
-        acquired_by: str = "Mohamed Lefi",
+        acquired_by: str = "Med",
         evidence_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         ev_id = evidence_id or f"ev-{uuid.uuid4().hex[:10]}"
@@ -614,6 +667,27 @@ class ForensicDatabase:
                     evidence_id,
                 ),
             )
+
+    def delete_evidence(self, evidence_id: str, actor: str = "Med") -> Optional[Dict[str, Any]]:
+        ev = self.get_evidence(evidence_id)
+        if not ev:
+            return None
+        with self.connect() as conn:
+            conn.execute("DELETE FROM evidence WHERE id = ?", (evidence_id,))
+            self._insert_audit_with_conn(
+                conn,
+                actor=actor,
+                action="EVIDENCE_DELETED",
+                details={
+                    "filename": ev["filename"],
+                    "sha256": ev["sha256"],
+                    "vault_preserved": True,
+                },
+                role="ADMIN",
+                case_id=ev["case_id"],
+                evidence_id=evidence_id,
+            )
+        return ev
 
     # -------------------------------------------------------------------------
     # Artifacts, Memory Findings, Timeline Events & Threat Detections

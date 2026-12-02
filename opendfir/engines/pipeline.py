@@ -46,7 +46,7 @@ def ingest_and_analyze_evidence(
     filename: str = "evidence.bin",
     evidence_type: Optional[str] = None,
     source_host: str = "WS-FINANCE-04",
-    acquired_by: str = "Mohamed Lefi",
+    acquired_by: str = "Med",
     encrypt_in_vault: bool = True,
     auto_analyze: bool = True,
 ) -> Dict[str, Any]:
@@ -119,7 +119,7 @@ def ingest_and_analyze_evidence(
 def verify_evidence_integrity(
     db: ForensicDatabase,
     evidence_id: str,
-    actor: str = "Mohamed Lefi",
+    actor: str = "Med",
 ) -> Dict[str, Any]:
     """
     Cryptographically verify evidence integrity (Chapter 3.2, 5.2, 11):

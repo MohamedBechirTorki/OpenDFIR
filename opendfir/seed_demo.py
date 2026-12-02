@@ -642,10 +642,10 @@ def seed_demo_investigation(db: Optional[ForensicDatabase] = None, force: bool =
             "reflective DLL process hollowing into svchost.exe, C2 beacon communication to 185.220.101.44, "
             "Volume Shadow Copy deletion, and Nightfall ransomware execution."
         ),
-        assigned_investigator="Mohamed Lefi",
+        assigned_investigator="Med",
         severity="CRITICAL",
         tags=["Ransomware", "Nightfall", "MemoryForensics", "NTFS-$MFT", "MITRE-ATT&CK"],
-        actor="Mohamed Lefi",
+        actor="Med",
     )
     cid = case1["id"]
 
@@ -664,14 +664,14 @@ def seed_demo_investigation(db: Optional[ForensicDatabase] = None, force: bool =
             filename=fpath.name,
             evidence_type=ev_type,
             source_host="WS-FINANCE-04",
-            acquired_by="Mohamed Lefi",
+            acquired_by="Med",
             encrypt_in_vault=True,
             auto_analyze=True,
         )
 
     db.add_case_note(
         case_id=cid,
-        author="Mohamed Lefi",
+        author="Med",
         note_type="FINDING",
         content=(
             "Confirmed initial access via Chrome download of `invoice_urgent_Q3.docm` from `docs-portal-share.net` "
@@ -681,7 +681,7 @@ def seed_demo_investigation(db: Optional[ForensicDatabase] = None, force: bool =
     )
     db.add_case_note(
         case_id=cid,
-        author="Sara Chen",
+        author="Elena Vance",
         note_type="CONTAINMENT",
         content=(
             "NTFS $MFT analysis revealed anti-forensic timestomping on `nightfall_crypt.exe` ($SI Created backdated "

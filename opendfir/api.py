@@ -106,7 +106,7 @@ def create_app(db: Optional[ForensicDatabase] = None, auto_seed: bool = True) ->
                 "status": "OPERATIONAL",
                 "platform": "OpenDFIR - Open Source Digital Forensics Investigation Platform",
                 "version": __version__,
-                "author": "Mohamed Lefi",
+                "author": "Med",
                 "volatility_engine": vol_bin or "OpenDFIR Built-in Volatility-Compatible Engine",
                 "mcp_server": {
                     "transport": ["stdio", "streamable-http (/mcp)"],
@@ -198,11 +198,21 @@ def create_app(db: Optional[ForensicDatabase] = None, auto_seed: bool = True) ->
             assigned_investigator=body.get("assigned_investigator"),
             severity=body.get("severity"),
             description=body.get("description"),
+            title=body.get("title"),
+            tags=body.get("tags"),
             actor=actor,
         )
         if not updated:
             return web.json_response({"error": "Case not found"}, status=404)
         return web.json_response({"case": updated})
+
+    async def delete_case_handler(request: web.Request) -> web.Response:
+        cid = request.match_info["case_id"]
+        actor = get_actor_from_request(request)
+        deleted = database.delete_case(cid, actor=actor)
+        if not deleted:
+            return web.json_response({"error": "Case not found"}, status=404)
+        return web.json_response({"deleted": True, "case": deleted})
 
     async def add_note_handler(request: web.Request) -> web.Response:
         cid = request.match_info["case_id"]
@@ -215,6 +225,15 @@ def create_app(db: Optional[ForensicDatabase] = None, auto_seed: bool = True) ->
             note_type=body.get("note_type", "FINDING"),
         )
         return web.json_response({"note": note}, status=201)
+
+    async def delete_note_handler(request: web.Request) -> web.Response:
+        cid = request.match_info["case_id"]
+        nid = request.match_info["note_id"]
+        actor = get_actor_from_request(request)
+        ok = database.delete_case_note(cid, nid, actor=actor)
+        if not ok:
+            return web.json_response({"error": "Case note not found"}, status=404)
+        return web.json_response({"deleted": True, "note_id": nid})
 
     # -------------------------------------------------------------------------
     # Evidence Acquisition & Cryptographic Integrity Endpoints (Chapter 5.2)
@@ -245,7 +264,7 @@ def create_app(db: Optional[ForensicDatabase] = None, auto_seed: bool = True) ->
                     break
                 if part.name == "file":
                     filename = part.filename or filename
-                    raw_bytes = await part.read(decode=False)
+                    raw_bytes = bytes(await part.read(decode=False))
                 elif part.name == "evidence_type":
                     val = (await part.text()).strip()
                     if val and val != "auto":
@@ -313,6 +332,14 @@ def create_app(db: Optional[ForensicDatabase] = None, auto_seed: bool = True) ->
         actor = get_actor_from_request(request)
         res = run_evidence_extraction(database, ev["case_id"], ev_id, actor=actor)
         return web.json_response(res)
+
+    async def delete_evidence_handler(request: web.Request) -> web.Response:
+        ev_id = request.match_info["evidence_id"]
+        actor = get_actor_from_request(request)
+        deleted = database.delete_evidence(ev_id, actor=actor)
+        if not deleted:
+            return web.json_response({"error": "Evidence not found"}, status=404)
+        return web.json_response({"deleted": True, "evidence": deleted})
 
     # -------------------------------------------------------------------------
     # Forensic Analysis Modules, Memory, Timeline & Threat Intel Endpoints
@@ -458,11 +485,14 @@ def create_app(db: Optional[ForensicDatabase] = None, auto_seed: bool = True) ->
     app.router.add_post("/api/v1/cases", create_case_handler)
     app.router.add_get("/api/v1/cases/{case_id}", get_case_handler)
     app.router.add_patch("/api/v1/cases/{case_id}", update_case_handler)
+    app.router.add_delete("/api/v1/cases/{case_id}", delete_case_handler)
     app.router.add_post("/api/v1/cases/{case_id}/notes", add_note_handler)
+    app.router.add_delete("/api/v1/cases/{case_id}/notes/{note_id}", delete_note_handler)
     app.router.add_get("/api/v1/cases/{case_id}/evidence", list_evidence_handler)
     app.router.add_post("/api/v1/cases/{case_id}/evidence", ingest_evidence_handler)
     app.router.add_post("/api/v1/evidence/{evidence_id}/verify", verify_evidence_handler)
     app.router.add_post("/api/v1/evidence/{evidence_id}/reanalyze", reanalyze_evidence_handler)
+    app.router.add_delete("/api/v1/evidence/{evidence_id}", delete_evidence_handler)
     app.router.add_get("/api/v1/cases/{case_id}/artifacts", list_artifacts_handler)
     app.router.add_get("/api/v1/cases/{case_id}/memory", list_memory_handler)
     app.router.add_get("/api/v1/cases/{case_id}/timeline", get_timeline_handler)

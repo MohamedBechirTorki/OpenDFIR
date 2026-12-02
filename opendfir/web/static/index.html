@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" class="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#090b10" />
-  <title>OpenDFIR — Enterprise Incident Response &amp; Forensics Platform</title>
+  <meta name="theme-color" content="#f4f6f9" />
+  <title>OpenDFIR — Incident Response &amp; Forensics Workbench</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -18,7 +18,6 @@
   <div class="app-shell" id="appShell">
     <!-- Left Navigation Sidebar -->
     <aside class="sidebar" id="appSidebar" aria-label="Primary Navigation">
-      <!-- Brand Header -->
       <div class="brand-header">
         <div class="brand-identity">
           <div class="brand-logo" aria-hidden="true">
@@ -29,19 +28,19 @@
           </div>
           <div class="brand-text">
             <div class="brand-title" translate="no">OpenDFIR</div>
-            <div class="brand-subtitle">DFIR Workbench</div>
+            <div class="brand-subtitle">Forensics Platform</div>
           </div>
         </div>
         <button
           type="button"
-          class="sidebar-toggle-btn"
+          class="icon-btn"
           id="sidebarCollapseBtn"
           onclick="toggleSidebarCollapse()"
           aria-label="Collapse navigation sidebar"
           aria-expanded="true"
           title="Collapse sidebar"
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <rect x="3" y="3" width="18" height="18" rx="2"/>
             <path d="M9 3v18"/>
           </svg>
@@ -52,119 +51,113 @@
       <div class="case-switcher-box">
         <div class="case-switcher-label">
           <span>Active Case</span>
-          <div class="case-switcher-actions">
-            <button type="button" class="btn-new-case" onclick="switchTab('cases')" title="View all incident cases">
-              Queue
-            </button>
-            <button type="button" class="btn-new-case" onclick="openNewCaseModal()" title="Create new forensic case">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              New
-            </button>
-          </div>
+          <button type="button" class="btn-inline-add" onclick="openNewCaseModal()" title="Create a new case">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>New Case</span>
+          </button>
         </div>
-        <div class="select-wrapper">
-          <select id="caseSelector" class="select" onchange="onCaseChange(this.value)" aria-label="Select active forensic case"></select>
-        </div>
+        <select id="caseSelector" class="select" onchange="onCaseChange(this.value)" aria-label="Select active forensic case"></select>
       </div>
 
       <!-- Navigation Menu -->
       <nav class="nav-menu" id="sidebarNav" aria-label="Investigation sections">
-        <div class="nav-section-title">Investigation</div>
+        <div class="nav-section-title">Workspace</div>
 
-        <button type="button" class="nav-item active" data-tab="dashboard" data-tooltip="Command Center" aria-current="page" onclick="switchTab('dashboard')">
+        <button type="button" class="nav-item active" data-tab="dashboard" title="Overview" aria-current="page" onclick="switchTab('dashboard')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-            <span class="nav-label">Command Center</span>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            <span class="nav-label">Overview</span>
           </span>
-          <span class="nav-count" id="navBadgeStatus">ACTIVE</span>
         </button>
 
-        <button type="button" class="nav-item" data-tab="cases" data-tooltip="Incident Queue" onclick="switchTab('cases')">
+        <button type="button" class="nav-item" data-tab="cases" title="All Cases" onclick="switchTab('cases')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-            <span class="nav-label">Incident Queue</span>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span class="nav-label">All Cases</span>
           </span>
           <span class="nav-count tabular" id="navCountCases">0</span>
         </button>
 
-        <button type="button" class="nav-item" data-tab="evidence" data-tooltip="Evidence Vault" onclick="switchTab('evidence')">
+        <button type="button" class="nav-item" data-tab="evidence" title="Evidence Vault" onclick="switchTab('evidence')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
             <span class="nav-label">Evidence Vault</span>
           </span>
           <span class="nav-count tabular" id="navCountEvidence">0</span>
         </button>
 
-        <button type="button" class="nav-item" data-tab="artifacts" data-tooltip="Forensic Artifacts" onclick="switchTab('artifacts')">
+        <div class="nav-section-title nav-section-spaced">Investigation</div>
+
+        <button type="button" class="nav-item" data-tab="artifacts" title="Forensic Artifacts" onclick="switchTab('artifacts')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-            <span class="nav-label">Forensic Artifacts</span>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+            <span class="nav-label">Artifacts</span>
           </span>
           <span class="nav-count tabular" id="navCountArtifacts">0</span>
         </button>
 
-        <button type="button" class="nav-item" data-tab="memory" data-tooltip="Memory Forensics" onclick="switchTab('memory')">
+        <button type="button" class="nav-item" data-tab="memory" title="Memory Forensics" onclick="switchTab('memory')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M6 5v3"/><path d="M10 5v3"/><path d="M14 5v3"/><path d="M18 5v3"/><rect x="2" y="8" width="20" height="8" rx="2"/></svg>
-            <span class="nav-label">Memory Forensics</span>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M6 19v-3"/><path d="M10 19v-3"/><path d="M14 19v-3"/><path d="M18 19v-3"/><path d="M6 5v3"/><path d="M10 5v3"/><path d="M14 5v3"/><path d="M18 5v3"/><rect x="2" y="8" width="20" height="8" rx="2"/></svg>
+            <span class="nav-label">Memory</span>
           </span>
           <span class="nav-count tabular" id="navCountMemory">0</span>
         </button>
 
-        <button type="button" class="nav-item" data-tab="timeline" data-tooltip="Super-Timeline" onclick="switchTab('timeline')">
+        <button type="button" class="nav-item" data-tab="timeline" title="Super-Timeline" onclick="switchTab('timeline')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-            <span class="nav-label">Super-Timeline</span>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <span class="nav-label">Timeline</span>
           </span>
           <span class="nav-count tabular" id="navCountTimeline">0</span>
         </button>
 
-        <div class="nav-section-title nav-section-spaced">Threat Detection &amp; AI</div>
-
-        <button type="button" class="nav-item" data-tab="threatintel" data-tooltip="Threat Intel & Rules" onclick="switchTab('threatintel')">
+        <button type="button" class="nav-item" data-tab="threatintel" title="Threat Intel & Rules" onclick="switchTab('threatintel')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-            <span class="nav-label">Threat Intel &amp; Rules</span>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <span class="nav-label">Threat Rules</span>
           </span>
           <span class="nav-count tabular" id="navCountDetections">0</span>
         </button>
 
-        <button type="button" class="nav-item" data-tab="ai_mcp" data-tooltip="AI Assistant & MCP" onclick="switchTab('ai_mcp')">
+        <div class="nav-section-title nav-section-spaced">Tools &amp; Custody</div>
+
+        <button type="button" class="nav-item" data-tab="ai_mcp" title="AI Assistant & MCP" onclick="switchTab('ai_mcp')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2a4 4 0 0 0-4 4v1H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4z"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg>
-            <span class="nav-label">AI Assistant &amp; MCP</span>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 2a4 4 0 0 0-4 4v1H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2V6a4 4 0 0 0-4-4z"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg>
+            <span class="nav-label">AI &amp; MCP</span>
           </span>
-          <span class="nav-count tabular" id="navCountMcp">14 MCP</span>
+          <span class="nav-count tabular" id="navCountMcp">14</span>
         </button>
 
-        <button type="button" class="nav-item" data-tab="reporting" data-tooltip="Audit & Reporting" onclick="switchTab('reporting')">
+        <button type="button" class="nav-item" data-tab="reporting" title="Reports & Audit" onclick="switchTab('reporting')">
           <span class="nav-item-left">
-            <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-            <span class="nav-label">Audit &amp; Reporting</span>
+            <svg class="nav-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <span class="nav-label">Reports &amp; Audit</span>
           </span>
-          <span class="nav-count" id="navBadgeAudit">SHA-256</span>
         </button>
       </nav>
 
-      <!-- Sidebar Footer: User Profile & Custody Health -->
+      <!-- Sidebar Footer -->
       <div class="sidebar-footer">
-        <button type="button" class="investigator-card-btn" onclick="openInvestigatorModal()" title="Switch active investigator or sign in">
-          <div class="investigator-avatar" id="activeInvestigatorAvatar">ME</div>
-          <div class="investigator-meta">
-            <div class="investigator-name" id="activeInvestigatorLabel">Med</div>
-            <div class="investigator-role"><span class="badge-role" id="activeRoleBadge">ADMIN</span></div>
-          </div>
-          <svg class="investigator-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-        </button>
+        <div class="sidebar-footer-top">
+          <button type="button" class="investigator-card-btn" onclick="openInvestigatorModal()" title="Switch active investigator or sign in">
+            <div class="investigator-avatar" id="activeInvestigatorAvatar">ME</div>
+            <div class="investigator-meta">
+              <div class="investigator-name" id="activeInvestigatorLabel">Med</div>
+              <div class="investigator-role" id="activeRoleBadge">ADMIN</div>
+            </div>
+          </button>
+        </div>
         <div class="audit-status-row">
           <span class="status-indicator-dot" id="auditStatusDot"></span>
-          <span class="audit-status-label">Custody Chain:</span>
-          <span id="auditHealthIndicator" class="badge badge-verified">VERIFIED</span>
+          <span class="audit-status-label">Custody Ledger:</span>
+          <span id="auditHealthIndicator" class="audit-status-text">VERIFIED</span>
         </div>
       </div>
     </aside>
 
-    <!-- Main Investigation Workspace -->
+    <!-- Main Workspace -->
     <div class="main-area">
       <header class="topbar">
         <div class="topbar-left">
@@ -180,15 +173,11 @@
               <line x1="3" y1="18" x2="21" y2="18"/>
             </svg>
           </button>
-          <div class="topbar-case-info">
-            <span id="topCaseNumber" class="badge badge-case" translate="no">DFIR-2026-0101</span>
-            <div class="topbar-title-group">
-              <h1 id="topCaseTitle" class="topbar-title">Loading case context…</h1>
-              <div id="topSectionBreadcrumb" class="topbar-breadcrumb">Command Center</div>
-            </div>
-            <div class="topbar-badges">
-              <span id="topCaseSeverity" class="badge badge-critical">CRITICAL</span>
-              <span id="topCaseStatus" class="badge badge-verified">IN PROGRESS</span>
+          <div class="topbar-title-block">
+            <h1 id="topSectionTitle" class="topbar-page-title">Overview</h1>
+            <div class="topbar-case-meta">
+              <span id="topCaseNumber" class="mono-pill" translate="no">DFIR-2026-0101</span>
+              <span id="topCaseTitle" class="topbar-case-name">Loading case…</span>
             </div>
           </div>
         </div>
@@ -200,8 +189,8 @@
               type="search"
               id="globalSearchInput"
               class="topbar-search-input"
-              placeholder="Search artifacts, IOCs… (/)"
-              aria-label="Search artifacts and indicators"
+              placeholder="Search artifacts… (/)"
+              aria-label="Search artifacts"
               autocomplete="off"
               onkeydown="onGlobalSearchKey(event)"
             />
@@ -209,37 +198,37 @@
 
           <button
             type="button"
-            class="btn btn-secondary btn-sm system-health-btn"
+            class="btn btn-secondary btn-sm"
             id="systemHealthBtn"
             onclick="openSystemHealthModal()"
-            title="Platform telemetry and custody status"
+            title="View platform telemetry and custody status"
           >
             <span class="status-indicator-dot" id="topbarHealthDot"></span>
-            <span id="topbarHealthLabel">Operational</span>
+            <span id="topbarHealthLabel" class="hide-sm">Healthy</span>
           </button>
 
           <button type="button" class="btn btn-secondary btn-sm" id="topbarVerifyBtn" onclick="verifyAllCaseEvidence()">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-            <span class="hide-sm">Verify Integrity</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            <span class="hide-sm">Verify</span>
           </button>
 
           <button type="button" class="btn btn-primary btn-sm" onclick="openHtmlReportWindow()">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span class="hide-sm">Export Report</span>
           </button>
         </div>
       </header>
 
       <main class="workspace-content" id="workspaceContainer" tabindex="-1">
-        <!-- Injected dynamically by app.js -->
+        <!-- Rendered dynamically by app.js -->
       </main>
     </div>
   </div>
 
-  <!-- Toast Notification Banner -->
+  <!-- Toast Notification -->
   <div id="toastBanner" class="toast-banner" role="status" aria-live="polite">
     <div class="toast-icon" aria-hidden="true">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
     </div>
     <div class="toast-content" id="toastMessage"></div>
   </div>

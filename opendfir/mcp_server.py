@@ -280,7 +280,7 @@ class OpenDFIRMCPServer:
             case = self.db.create_case(
                 title=arguments["title"],
                 description=arguments["description"],
-                assigned_investigator=arguments.get("assigned_investigator", "Mohamed Lefi"),
+                assigned_investigator=arguments.get("assigned_investigator", "Med"),
                 severity=arguments.get("severity", "CRITICAL"),
                 tags=arguments.get("tags", ["DFIR", "MCP"]),
                 actor="MCP_Agent",

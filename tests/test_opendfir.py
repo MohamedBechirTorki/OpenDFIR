@@ -193,6 +193,62 @@ class OpenDFIRTestSuite(unittest.TestCase):
         )
         self.assertIn("opendfir_verify_evidence_integrity", prompt_resp["result"]["messages"][0]["content"]["text"])
 
+    def test_05_case_evidence_note_crud_and_audit_integrity(self) -> None:
+        """Validate case editing, note deletion, evidence deletion, and case deletion preserve audit integrity."""
+        case = self.db.create_case(
+            title="Temporary Triage Case",
+            description="Initial scope",
+            assigned_investigator="Med",
+            severity="MEDIUM",
+            tags=["Triage"],
+            actor="Med",
+        )
+        cid = case["id"]
+
+        updated = self.db.update_case(
+            cid,
+            title="Updated Triage Case",
+            severity="HIGH",
+            status="CONTAINED",
+            tags=["Triage", "Contained"],
+            actor="Med",
+        )
+        self.assertIsNotNone(updated)
+        self.assertEqual(updated["title"], "Updated Triage Case")
+        self.assertEqual(updated["severity"], "HIGH")
+        self.assertEqual(updated["status"], "CONTAINED")
+
+        note = self.db.add_case_note(cid, author="Med", content="Temporary note", note_type="FINDING")
+        self.assertTrue(self.db.delete_case_note(cid, note["id"], actor="Med"))
+        self.assertFalse(self.db.delete_case_note(cid, note["id"], actor="Med"))
+
+        ev = self.db.register_evidence(
+            case_id=cid,
+            filename="sample.bin",
+            evidence_type="individual_file",
+            source_host="HOST-01",
+            sha256="a" * 64,
+            sha1="b" * 40,
+            md5="c" * 32,
+            size_bytes=128,
+            mime_type="application/octet-stream",
+            storage_path="/tmp/nonexistent_sample.bin",
+            vault_encrypted_path=None,
+            is_encrypted=False,
+            metadata={},
+            acquired_by="Med",
+        )
+        deleted_ev = self.db.delete_evidence(ev["id"], actor="Med")
+        self.assertIsNotNone(deleted_ev)
+        self.assertIsNone(self.db.get_evidence(ev["id"]))
+
+        deleted_case = self.db.delete_case(cid, actor="Med")
+        self.assertIsNotNone(deleted_case)
+        self.assertIsNone(self.db.get_case(cid))
+
+        audit_ver = self.db.verify_audit_chain()
+        self.assertTrue(audit_ver["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()
