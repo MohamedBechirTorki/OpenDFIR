@@ -138,53 +138,70 @@ def generate_case_report(
 <head>
 <meta charset="UTF-8">
 <title>OpenDFIR Forensic Report - {html.escape(case['case_number'])}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  body {{ font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #0b0f19; color: #e2e8f0; margin: 0; padding: 36px; }}
-  .container {{ max-width: 1120px; margin: 0 auto; background: #111827; border: 1px solid #1f2937; border-radius: 12px; padding: 36px; }}
-  h1 {{ color: #38bdf8; margin-top: 0; border-bottom: 2px solid #1e293b; padding-bottom: 12px; }}
-  h2 {{ color: #93c5fd; margin-top: 28px; border-bottom: 1px solid #1f2937; padding-bottom: 6px; }}
-  .meta-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; background: #1e293b; padding: 16px; border-radius: 8px; margin-bottom: 24px; }}
-  table {{ width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }}
-  th, td {{ border: 1px solid #1f2937; padding: 10px; text-align: left; vertical-align: top; }}
-  th {{ background: #1e293b; color: #38bdf8; }}
-  .badge {{ padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 700; }}
-  .badge-critical {{ background: #7f1d1d; color: #fecaca; }}
-  .badge-high {{ background: #7c2d12; color: #fed7aa; }}
-  .badge-medium {{ background: #713f12; color: #fef08a; }}
-  .badge-info {{ background: #1e3a8a; color: #bfdbfe; }}
-  .badge-ok {{ background: #065f46; color: #a7f3d0; }}
+  body {{ font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: #090b10; color: #f3f5f8; margin: 0; padding: 32px; font-size: 13px; line-height: 1.5; }}
+  .container {{ max-width: 1140px; margin: 0 auto; background: #131722; border: 1px solid #1c2230; border-radius: 8px; padding: 32px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }}
+  .header-band {{ display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #232b3d; padding-bottom: 16px; margin-bottom: 20px; }}
+  h1 {{ color: #ffffff; margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }}
+  .header-tag {{ font-family: 'JetBrains Mono', monospace; font-size: 11px; background: rgba(59, 130, 246, 0.12); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.3); padding: 3px 8px; border-radius: 4px; }}
+  h2 {{ color: #ffffff; margin-top: 24px; margin-bottom: 10px; font-size: 14px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; border-bottom: 1px solid #1c2230; padding-bottom: 6px; }}
+  .meta-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; background: #0e121a; padding: 14px 16px; border: 1px solid #1c2230; border-radius: 6px; margin-bottom: 20px; font-size: 12px; }}
+  .meta-item strong {{ color: #9ea8b9; font-size: 11px; text-transform: uppercase; display: block; margin-bottom: 2px; }}
+  table {{ width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; background: #10141d; border: 1px solid #1c2230; border-radius: 6px; overflow: hidden; }}
+  th, td {{ border-bottom: 1px solid #1c2230; padding: 8px 12px; text-align: left; vertical-align: middle; }}
+  th {{ background: #0a0d14; color: #9ea8b9; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }}
+  td {{ color: #f3f5f8; }}
+  tr:last-child td {{ border-bottom: none; }}
+  .badge {{ padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 700; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.03em; text-transform: uppercase; }}
+  .badge-critical {{ background: rgba(225, 29, 72, 0.12); color: #fb7185; border: 1px solid rgba(225, 29, 72, 0.35); }}
+  .badge-high {{ background: rgba(234, 88, 12, 0.12); color: #fb923c; border: 1px solid rgba(234, 88, 12, 0.35); }}
+  .badge-medium {{ background: rgba(217, 119, 6, 0.12); color: #fcd34d; border: 1px solid rgba(217, 119, 6, 0.35); }}
+  .badge-info {{ background: rgba(59, 130, 246, 0.10); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.30); }}
+  .badge-ok {{ background: rgba(16, 185, 129, 0.10); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.32); }}
+  code {{ font-family: 'JetBrains Mono', monospace; font-size: 11px; }}
+  @media print {{
+    body {{ background: #ffffff; color: #000000; padding: 0; }}
+    .container {{ border: none; box-shadow: none; background: #ffffff; padding: 0; }}
+    table, th, td {{ border-color: #cccccc; color: #000000; background: transparent; }}
+  }}
 </style>
 </head>
 <body>
 <div class="container">
-  <h1>OpenDFIR Official Forensic Investigation Report</h1>
-  <div class="meta-grid">
-    <div><strong>Case Number:</strong> {html.escape(case['case_number'])}</div>
-    <div><strong>Title:</strong> {html.escape(case['title'])}</div>
-    <div><strong>Severity / Status:</strong> {html.escape(case['severity'])} / {html.escape(case['status'])}</div>
-    <div><strong>Lead Investigator:</strong> {html.escape(case['assigned_investigator'])}</div>
-    <div><strong>Generated UTC:</strong> {generated_at}</div>
-    <div><strong>Audit Chain Hash:</strong> <code>{audit_status['head_hash'][:20]}...</code> ({'VALID' if audit_status['valid'] else 'INVALID'})</div>
+  <div class="header-band">
+    <h1>OpenDFIR Forensic Investigation Report</h1>
+    <span class="header-tag">{html.escape(case['case_number'])}</span>
   </div>
-  <h2>1. Executive Incident Summary</h2>
-  <p>{html.escape(case['description'])}</p>
-  <p><strong>MITRE ATT&amp;CK Techniques Identified:</strong> <code>{', '.join(mitre_techniques)}</code></p>
+  <div class="meta-grid">
+    <div class="meta-item"><strong>Title</strong> {html.escape(case['title'])}</div>
+    <div class="meta-item"><strong>Classification</strong> {html.escape(case['severity'])} / {html.escape(case['status'])}</div>
+    <div class="meta-item"><strong>Investigator</strong> {html.escape(case['assigned_investigator'])}</div>
+    <div class="meta-item"><strong>Generated UTC</strong> <code>{generated_at}</code></div>
+    <div class="meta-item"><strong>Audit Chain Verification</strong> <span class="badge badge-ok">{'VERIFIED' if audit_status['valid'] else 'INVALID'}</span></div>
+    <div class="meta-item"><strong>Head Hash</strong> <code>{audit_status['head_hash'][:18]}...</code></div>
+  </div>
+  <h2>1. Incident Narrative &amp; Findings</h2>
+  <p style="color:#9ea8b9;line-height:1.6;margin:0 0 16px;">{html.escape(case['description'])}</p>
+  <p style="font-size:12px;"><strong>MITRE ATT&amp;CK Tactics &amp; Techniques:</strong> <code>{', '.join(mitre_techniques)}</code></p>
 
-  <h2>2. Cryptographic Evidence Chain of Custody</h2>
+  <h2>2. Evidence Chain of Custody &amp; Integrity</h2>
   <table>
-    <thead><tr><th>Filename</th><th>Type</th><th>Host</th><th>SHA-256 Digest</th><th>Size</th><th>Encryption</th><th>Integrity</th></tr></thead>
+    <thead><tr><th>Target File</th><th>Type</th><th>Host</th><th>SHA-256 Digest</th><th>Size</th><th>Vault Sealing</th><th>Integrity</th></tr></thead>
     <tbody>{ev_rows_html}</tbody>
   </table>
 
-  <h2>3. Threat Intelligence, YARA &amp; Sigma Detections ({len(detections)})</h2>
+  <h2>3. Correlated Threat Detections ({len(detections)})</h2>
   <table>
     <thead><tr><th>Engine</th><th>Rule Name</th><th>Severity</th><th>MITRE</th><th>Matched Indicator</th><th>Forensic Context</th></tr></thead>
     <tbody>{det_rows_html}</tbody>
   </table>
 
-  <h2>4. Correlated High-Severity Attack Timeline</h2>
+  <h2>4. High-Severity Attack Progression Timeline</h2>
   <table>
-    <thead><tr><th>UTC Timestamp</th><th>Module</th><th>Severity</th><th>MITRE</th><th>Correlated Event Description</th></tr></thead>
+    <thead><tr><th>UTC Timestamp</th><th>Engine</th><th>Severity</th><th>MITRE</th><th>Adversary Activity Narrative</th></tr></thead>
     <tbody>{tl_rows_html}</tbody>
   </table>
 </div>

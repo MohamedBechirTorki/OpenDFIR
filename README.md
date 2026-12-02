@@ -1,6 +1,5 @@
 # OpenDFIR — Open Source Digital Forensics Investigation Platform & MCP Server
 
-**Author Specification:** Mohamed Lefi (`thisishama@gmail.com`)  
 **Version:** 1.0.0 (Production Grade Implementation)
 
 OpenDFIR is an automated Digital Forensics and Incident Response (DFIR) platform that unifies cryptographic evidence preservation, multi-source forensic artifact extraction, Volatility-compatible memory forensics, super-timeline correlation, YARA/Sigma/IOC threat intelligence, an AI Investigation Assistant, and a full **Model Context Protocol (MCP) Server**.

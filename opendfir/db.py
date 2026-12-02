@@ -198,8 +198,8 @@ class ForensicDatabase:
             default_users = [
                 (
                     "usr-lefi-01",
-                    "mlefi",
-                    "Mohamed Lefi (Lead DFIR Architect)",
+                    "med",
+                    "Med",
                     "thisishama@gmail.com",
                     "ADMIN",
                     hash_password("OpenDFIR#2026!"),

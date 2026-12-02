@@ -42,8 +42,8 @@ def get_actor_from_request(request: web.Request) -> str:
     if auth_header.startswith("Bearer "):
         claims = decode_access_token(auth_header[7:])
         if claims:
-            return claims.get("full_name") or claims.get("username", "Mohamed Lefi")
-    return request.headers.get("X-Investigator", "Mohamed Lefi")
+            return claims.get("full_name") or claims.get("username", "Med")
+    return request.headers.get("X-Investigator", "Med")
 
 
 def create_app(db: Optional[ForensicDatabase] = None, auto_seed: bool = True) -> web.Application:
@@ -125,7 +125,7 @@ def create_app(db: Optional[ForensicDatabase] = None, auto_seed: bool = True) ->
 
     async def login_handler(request: web.Request) -> web.Response:
         body = await request.json()
-        username = body.get("username", "mlefi")
+        username = body.get("username", "med")
         password = body.get("password", "")
         user = database.get_user_by_username(username)
         if not user or not verify_password(password, user["password_hash"]):
